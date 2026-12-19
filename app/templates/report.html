@@ -16,6 +16,12 @@
       </div>
     </div>
     <div class="report-actions">
+      {% if sess and sess.status == 'paused' %}
+      <form method="post" action="{{ url_for('main.resume_session', session_id=sess.session_id) }}" class="inline-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn btn-primary">&#9654; {{ t.btn_resume }}</button>
+      </form>
+      {% endif %}
       <button type="button" class="btn btn-primary copy-btn" data-copy-target="markdown-box" data-copied-label="{{ t.copied }}">📋 {{ t.btn_copy_md }}</button>
       <a class="btn btn-outline" href="{{ url_for('main.download_markdown_report', incident_id=inc.incident_id) }}">⬇ {{ t.btn_download_md }}</a>
       <a class="btn btn-outline" target="_blank" href="{{ url_for('main.view_printable_report', incident_id=inc.incident_id) }}">🖨 {{ t.btn_print_html }}</a>
@@ -102,6 +108,7 @@
 <section class="card">
   <h2>{{ t.sec_resolution }}</h2>
   <form method="post" action="{{ url_for('main.record_resolution', incident_id=inc.incident_id) }}" class="stack-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     {% if report.findings %}
     <div class="form-group">
       <label for="confirm_finding_id">{{ t.label_confirm_finding }}</label>

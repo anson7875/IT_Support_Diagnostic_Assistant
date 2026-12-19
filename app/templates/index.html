@@ -6,12 +6,13 @@
 
   <div class="demo-bar">
     <span class="demo-label">{{ t.quick_demos }}</span>
-    <button type="button" class="chip" data-demo-desc="My MacBook is connected to Wi-Fi but has no internet and shows 169.254.42.18" data-demo-os="macos">{{ t.demo_net_mac }}</button>
-    <button type="button" class="chip" data-demo-desc="My desktop PC won't power on and shows no display" data-demo-os="windows">{{ t.demo_hw_win }}</button>
-    <button type="button" class="chip" data-demo-desc="Ubuntu Linux server is extremely slow with high CPU usage" data-demo-os="linux">{{ t.demo_os_linux }}</button>
+    <button type="button" class="chip" data-demo-desc="{{ t.demo_net_mac_desc }}" data-demo-os="macos">{{ t.demo_net_mac }}</button>
+    <button type="button" class="chip" data-demo-desc="{{ t.demo_hw_win_desc }}" data-demo-os="windows">{{ t.demo_hw_win }}</button>
+    <button type="button" class="chip" data-demo-desc="{{ t.demo_os_linux_desc }}" data-demo-os="linux">{{ t.demo_os_linux }}</button>
   </div>
 
   <form method="post" action="{{ url_for('main.create_incident') }}" class="stack-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <div class="form-group">
       <label for="description">{{ t.label_description }}</label>
       <textarea id="description" name="description" rows="4" required placeholder="{{ t.placeholder_description }}"></textarea>
@@ -46,6 +47,30 @@
 
 <section class="card">
   <h2>{{ t.recent_incidents }}</h2>
+
+  <form method="get" action="{{ url_for('main.index') }}" class="filter-bar">
+    <input type="text" name="q" value="{{ filters.q if filters else '' }}" placeholder="{{ t.search_placeholder }}">
+    <select name="os" aria-label="{{ t.col_os }}">
+      <option value="">{{ t.filter_all_os }}</option>
+      <option value="windows" {% if filters and filters.os == 'windows' %}selected{% endif %}>Windows</option>
+      <option value="linux" {% if filters and filters.os == 'linux' %}selected{% endif %}>Linux</option>
+      <option value="macos" {% if filters and filters.os == 'macos' %}selected{% endif %}>macOS</option>
+    </select>
+    <select name="status" aria-label="{{ t.col_status }}">
+      <option value="">{{ t.filter_all_status }}</option>
+      <option value="open" {% if filters and filters.status == 'open' %}selected{% endif %}>{{ t.status_open }}</option>
+      <option value="in_progress" {% if filters and filters.status == 'in_progress' %}selected{% endif %}>{{ t.status_in_progress }}</option>
+      <option value="paused" {% if filters and filters.status == 'paused' %}selected{% endif %}>{{ t.status_paused }}</option>
+      <option value="resolved" {% if filters and filters.status == 'resolved' %}selected{% endif %}>{{ t.status_resolved }}</option>
+      <option value="escalated" {% if filters and filters.status == 'escalated' %}selected{% endif %}>{{ t.status_escalated }}</option>
+      <option value="safety_stop" {% if filters and filters.status == 'safety_stop' %}selected{% endif %}>{{ t.status_safety_stop }}</option>
+    </select>
+    <button type="submit" class="btn btn-sm btn-secondary">{{ t.btn_filter }}</button>
+    {% if filters and (filters.q or filters.os or filters.status) %}
+      <a class="btn btn-sm btn-outline" href="{{ url_for('main.index') }}">{{ t.btn_reset_filter }}</a>
+    {% endif %}
+  </form>
+
   {% if incidents %}
   <div class="table-wrap">
     <table class="data-table">
@@ -70,14 +95,25 @@
           <td class="actions-cell">
             {% if inc.status == 'in_progress' and inc.latest_session_id %}
               <a class="btn btn-sm btn-primary" href="{{ url_for('main.view_session', session_id=inc.latest_session_id) }}">{{ t.btn_continue }}</a>
+            {% elif inc.status == 'paused' and inc.latest_session_id %}
+              <form method="post" action="{{ url_for('main.resume_session', session_id=inc.latest_session_id) }}" class="inline-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="btn btn-sm btn-primary">{{ t.btn_resume }}</button>
+              </form>
             {% endif %}
             <a class="btn btn-sm btn-outline" href="{{ url_for('main.view_report', incident_id=inc.incident_id) }}">{{ t.btn_view_report }}</a>
+            <form method="post" action="{{ url_for('main.delete_incident', incident_id=inc.incident_id) }}" class="inline-form" data-confirm="{{ t.confirm_delete }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit" class="btn btn-sm btn-danger-outline">{{ t.btn_delete }}</button>
+            </form>
           </td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
+  {% elif filters and (filters.q or filters.os or filters.status) %}
+    <p class="muted">{{ t.no_matching_incidents }}</p>
   {% else %}
     <p class="muted">{{ t.no_incidents }}</p>
   {% endif %}

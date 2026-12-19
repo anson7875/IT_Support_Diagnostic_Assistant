@@ -3,6 +3,8 @@
 > **Evidence-based, deterministic, cross-OS (Windows / Linux / macOS) IT troubleshooting platform, learning tool, and L1-to-L2 escalation handoff system.**  
 > 證據導向、跨作業系統（Windows / Linux / macOS）的規則引擎 IT 支援診斷、學習筆記與案件交接系統（支援繁體中文 / English 雙語介面）。
 
+![CI](https://github.com/anson7875/IT_Support_Diagnostic_Assistant/actions/workflows/ci.yml/badge.svg)
+
 ---
 
 ## Why This Project? (How It Differs from Generic AI Chatbots)
@@ -32,7 +34,7 @@ Diagnostic workflows are completely decoupled from Python engine logic and valid
 - Bilingual deterministic keyword extractor and rule-based classifier (`app/diagnostic/keyword_extractor.py`, `app/diagnostic/classifier.py`) supporting English and Traditional Chinese (including common Hong Kong IT terminology). Ambiguous or unsupported inputs are never force-classified.
 
 ### 3. Lightweight Cross-OS Command Output Parser
-- Paste raw output from Windows `ipconfig /all`, Linux `ip a && ip r`, macOS `ifconfig`, or `ping` on any of the three OSes.
+- Paste raw output from Windows `ipconfig /all` (English **and** Traditional Chinese Windows output), Linux `ip a && ip r`, macOS `ifconfig`, or `ping` on any of the three OSes.
 - `app/diagnostic/output_parser.py` deterministically extracts structured metrics (IPv4, APIPA detection, default gateway, interface-down state, packet loss %, average latency), records them as traceable evidence, and highlights the suggested outcome in the UI.
 
 ### 4. Focused Single-Column Workbench & Floating Drawers
@@ -40,8 +42,10 @@ Diagnostic workflows are completely decoupled from Python engine logic and valid
 - **Floating Learning Notes (`📘 學習筆記`)**: On-demand slide-over drawer explaining *why this step matters*, *underlying technical principles*, *test limitations*, and **side-by-side Windows / Linux / macOS command equivalents**.
 - **Floating Diagnostic Progress (`🧭 診斷進度`)**: On-demand drawer tracking completed steps and evidence-backed ruled-out causes.
 
-### 5. SQLite Case Persistence & L1-to-L2 Handoff Reports
+### 5. SQLite Case Persistence, Controls & L1-to-L2 Handoff Reports
 - Every incident, diagnostic session, step execution, evidence record, ruled-out cause, and finding is durably persisted in SQLite (`app/database/db.py`, `app/services/incident_service.py`).
+- Supports **resuming paused sessions**, **undoing the last step** (audit-locked once completed, escalated, or safety-stopped), **searching/filtering** incidents by ID, keyword, OS, or status, and **deleting incidents** with confirmation.
+- Built-in security hardening: zero-dependency CSRF token protection on all POST forms & `/api/parse-output`, safe DOM rendering (no `innerHTML`), `HttpOnly`/`SameSite=Lax` cookies, and environment-controlled `SECRET_KEY` / `FLASK_DEBUG`.
 - `app/services/report_service.py` generates copy-paste-ready **Markdown** reports (for Jira / ServiceNow), downloadable `.md` files, and self-contained **Printable HTML** reports, plus a technician resolution form for explicit root-cause confirmation.
 
 ---
@@ -91,7 +95,7 @@ IT_Support_Diagnostic_Assistant/
 │   │   └── translations_zh.json     # Traditional Chinese workflow overlay
 │   ├── templates/                   # Jinja2 HTML templates
 │   └── static/                      # CSS & vanilla JavaScript
-├── tests/                           # 49 Pytest unit & integration tests
+├── tests/                           # 58 Pytest unit & integration tests
 └── instance/                        # Local SQLite database directory (gitignored)
 ```
 
@@ -102,7 +106,7 @@ IT_Support_Diagnostic_Assistant/
 - **Backend:** Python 3.11, Flask 3, SQLite3 (stdlib)
 - **Knowledge Base:** Structured JSON + custom graph/schema validator
 - **Frontend:** Jinja2 HTML, CSS, Vanilla JavaScript (zero heavy frontend frameworks)
-- **Testing:** Pytest (49 automated unit & integration tests)
+- **Testing:** Pytest (58 automated unit & integration tests)
 - **External AI APIs:** None required
 
 ---
@@ -134,19 +138,32 @@ Open **http://127.0.0.1:5000** in your browser. Use the quick demo chips on the 
 .\.venv\Scripts\python -m pytest -v
 ```
 
-Current verified test coverage: **49 passed** across:
+Current verified test coverage: **58 passed** across:
 - `tests/test_knowledge_base.py` (schema validation, reachability, cycle detection, cross-OS resolution)
-- `tests/test_output_parser.py` (Windows/Linux/macOS `ipconfig`/`ip a`/`ifconfig`/`ping` parsing)
+- `tests/test_output_parser.py` (Windows EN/ZH-Hant, Linux & macOS `ipconfig`/`ip a`/`ifconfig`/`ping` parsing)
 - `tests/test_diagnostic_engine.py` (branching, evidence append-only, `max_visits` guard, `safety_stop` override)
 - `tests/test_classifier.py` (English & Traditional Chinese extraction, ambiguous/unsupported handling)
-- `tests/test_incident_and_report.py` (SQLite persistence, Markdown & printable HTML handoff reports)
-- `tests/test_web_routes.py` (Flask routes, bilingual toggle, `/api/parse-output`, end-to-end session flow)
+- `tests/test_incident_and_report.py` (SQLite persistence, resume/undo/audit lock, search/filter/delete, demo seed, reports)
+- `tests/test_web_routes.py` (Flask routes, bilingual toggle, flash validation, resume/undo/delete, CSRF protection, `/api/parse-output`)
 
 ---
 
-## Planned Future Enhancements (Feature Branches)
+## Deployment (Render Free Tier Live Demo)
 
-- Additional JSON workflows (RAM/Storage diagnostics, BSOD/Kernel Panic, DNS deep-dive)
+The repository includes a ready-to-use [`render.yaml`](render.yaml) blueprint running Flask with `gunicorn`:
+
+1. Push or merge your changes to GitHub (`main`).
+2. On [Render](https://render.com), choose **New → Blueprint** and connect this GitHub repository.
+3. Render automatically provisions a free HTTPS URL (`https://<service-name>.onrender.com`), generates a secure `SECRET_KEY`, and sets `DEMO_SEED=1`.
+4. When `DEMO_SEED=1` and the SQLite database is empty, `app/services/seed_service.py` idempotently seeds 3 realistic bilingual sample cases (resolved macOS network, in-progress Linux CPU, and Traditional Chinese HK hardware safety-stop).
+
+*(To seed locally for a demo, run `$env:DEMO_SEED="1"; .\.venv\Scripts\python run.py`.)*
+
+---
+
+## Planned Future Enhancements (Next Feature Branch)
+
+- Independent Cross-OS Learning Hub (`/learn`) generated directly from JSON workflows
+- Additional JSON workflows (`NET-002` DNS deep-dive, `OS-002` BSOD / Kernel Panic)
 - Additional command parsers (e.g., `nslookup` / `dig`, `df -h`, `free -h`)
-- Optional Traditional Chinese report export alongside English L1→L2 reports
-- GitHub Actions CI workflow for automated Pytest runs on pull requests
+- Bilingual report export (Traditional Chinese + English toggle)

@@ -138,3 +138,65 @@ def test_dispatcher_routes_and_rejects_unknown_key() -> None:
     assert res.suggested_result_code == "abnormal"
     with pytest.raises(ValueError, match="Unsupported parser_key"):
         parse_command_output("unknown_cmd", "hello")
+
+
+def test_parse_windows_zh_hant_ipconfig_valid() -> None:
+    sample = """
+    無線區域網路介面卡 Wi-Fi:
+       IPv4 位址 . . . . . . . . . . . . : 192.168.50.12(偏好選項)
+       子網路遮罩 . . . . . . . . . . . : 255.255.255.0
+       預設閘道 . . . . . . . . . . . . : 192.168.50.1
+    """
+    result = parse_ip_config(sample, target_os="windows")
+    assert result.suggested_result_code == "normal"
+    assert result.suggested_outcome_id == "valid_ip_and_gateway"
+    assert result.extracted_metrics["ipv4_addresses"] == ["192.168.50.12"]
+    assert result.extracted_metrics["default_gateway"] == "192.168.50.1"
+
+
+def test_parse_windows_zh_hant_ipconfig_apipa_and_disconnected() -> None:
+    apipa_sample = """
+    乙太網路介面卡 乙太網路:
+       自動設定 IPv4 位址 . . . . . . . : 169.254.99.21(偏好選項)
+       預設閘道 . . . . . . . . . . . . :
+    """
+    apipa_res = parse_ip_config(apipa_sample, target_os="windows")
+    assert apipa_res.suggested_result_code == "abnormal"
+    assert apipa_res.suggested_outcome_id == "apipa_or_no_ip"
+    assert apipa_res.extracted_metrics["has_apipa"] is True
+
+    down_sample = """
+    乙太網路介面卡 乙太網路:
+       媒體狀態 . . . . . . . . . . . . : 媒體已中斷連線
+    """
+    down_res = parse_ip_config(down_sample, target_os="windows")
+    assert down_res.suggested_result_code == "abnormal"
+    assert down_res.suggested_outcome_id == "interface_down"
+    assert down_res.extracted_metrics["interface_down_detected"] is True
+
+
+def test_parse_windows_zh_hant_ping_variants() -> None:
+    ok_sample = """
+    正在 Ping 8.8.8.8 (使用 32 位元組的資料):
+    8.8.8.8 的 Ping 統計資料:
+        封包: 已傳送 = 4，已收到 = 4，已遺失 = 0 (0% 遺失)，
+    大約的來回時間 (毫秒):
+        最小值 = 10ms，最大值 = 15ms，平均 = 12ms
+    """
+    ok_res = parse_ping(ok_sample, target_os="windows")
+    assert ok_res.suggested_result_code == "normal"
+    assert ok_res.extracted_metrics["transmitted"] == 4
+    assert ok_res.extracted_metrics["received"] == 4
+    assert ok_res.extracted_metrics["packet_loss_pct"] == 0.0
+    assert ok_res.extracted_metrics["avg_latency_ms"] == 12.0
+
+    loss_sample = """
+    要求等候逾時。
+    封包: 已傳送 = 4，已收到 = 0，已遺失 = 4 (100% 遺失)，
+    """
+    loss_res = parse_ping(loss_sample, target_os="windows")
+    assert loss_res.suggested_result_code == "abnormal"
+    assert loss_res.extracted_metrics["packet_loss_pct"] == 100.0
+
+    timeout_res = parse_ping("要求等候逾時。", target_os="windows")
+    assert timeout_res.suggested_result_code == "abnormal"

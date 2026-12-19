@@ -10,7 +10,15 @@
       </span>
       <span class="workflow-crumb">{{ workflow.workflow_id }} — {{ workflow.workflow_name }}</span>
     </div>
-    <a class="btn btn-sm btn-outline" href="{{ url_for('main.view_report', incident_id=incident.incident_id) }}">{{ t.btn_view_report }}</a>
+    <div class="actions-cell">
+      {% if session.history %}
+      <form method="post" action="{{ url_for('main.undo_last_step', session_id=session.session_id) }}" class="inline-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn btn-sm btn-outline">&larr; {{ t.btn_undo_step }}</button>
+      </form>
+      {% endif %}
+      <a class="btn btn-sm btn-outline" href="{{ url_for('main.view_report', incident_id=incident.incident_id) }}">{{ t.btn_view_report }}</a>
+    </div>
   </div>
 
   <!-- Focused Single-Column Active Diagnostic Step -->
@@ -69,6 +77,7 @@
     {% endif %}
 
     <form method="post" action="{{ url_for('main.submit_step', session_id=session.session_id) }}" id="step-form" class="stack-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       {% if step.parser_key %}
       <div class="parser-box">
         <h3>⚡ {{ t.parser_title }}</h3>
@@ -141,6 +150,7 @@
       <summary class="safety-summary">🚨 {{ t.safety_stop_title }}</summary>
       <p class="muted small">{{ t.safety_stop_desc }}</p>
       <form method="post" action="{{ url_for('main.submit_step', session_id=session.session_id) }}" class="stack-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         {% for rf in step.workflow_safety_red_flags %}
         <label class="outcome-card danger-card">
           <input type="radio" name="safety_flag_id" value="{{ rf.flag_id }}" required>

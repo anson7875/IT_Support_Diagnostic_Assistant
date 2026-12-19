@@ -386,3 +386,22 @@ textarea { resize: vertical; }
   font-size: 0.85rem;
   background: #f8fafc;
 }
+
+.flash-stack { margin-bottom: 16px; }
+.alert-info { background: #eff6ff; border-color: #93c5fd; color: #1e3a8a; }
+.inline-form { display: inline-flex; margin: 0; }
+.btn-danger-outline { background: transparent; border-color: #fca5a5; color: #b91c1c; }
+.btn-danger-outline:hover { background: #fef2f2; border-color: #dc2626; }
+
+.filter-bar {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) minmax(130px, 170px) minmax(150px, 190px) auto auto;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+@media (max-width: 720px) {
+  .filter-bar {
+    grid-template-columns: 1fr;
+  }
+}

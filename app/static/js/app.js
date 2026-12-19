@@ -79,7 +79,20 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
+  // 5. Confirmation prompt for destructive form actions (e.g., Delete Incident)
+  document.querySelectorAll("form[data-confirm]").forEach((form) => {
+    form.addEventListener("submit", (event) => {
+      const msg = form.getAttribute("data-confirm");
+      if (msg && !window.confirm(msg)) {
+        event.preventDefault();
+      }
+    });
+  });
+
   // 4. Instant Command Output Auto-Parser (fetch /api/parse-output)
+  const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+  const csrfToken = csrfMeta ? csrfMeta.getAttribute("content") || "" : "";
+
   const parseBtn = document.getElementById("btn-parse-output");
   if (parseBtn) {
     parseBtn.addEventListener("click", async () => {
@@ -90,9 +103,12 @@ document.addEventListener("DOMContentLoaded", () => {
       const parserKey = parseBtn.getAttribute("data-parser-key");
       const targetOs = parseBtn.getAttribute("data-target-os") || "windows";
 
+      const headers = { "Content-Type": "application/json" };
+      if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
+
       const res = await fetch("/api/parse-output", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           parser_key: parserKey,
           raw_output: rawBox.value,
@@ -107,8 +123,12 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
 
-      preview.innerHTML =
-        `<strong>Result:</strong> <code>${data.suggested_result_code}</code> — ${data.summary}`;
+      const strong = document.createElement("strong");
+      strong.textContent = "Result: ";
+      const code = document.createElement("code");
+      code.textContent = String(data.suggested_result_code ?? "");
+      const sep = document.createTextNode(` — ${data.summary ?? ""}`);
+      preview.replaceChildren(strong, code, sep);
 
       // Highlight and auto-select matching outcome radio card
       document.querySelectorAll(".outcome-card").forEach((c) => c.classList.remove("suggested"));

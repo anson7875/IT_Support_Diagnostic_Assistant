@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from app.database.db import Database
+from app.diagnostic.diagnostic_engine import DiagnosticEngineError
 from app.knowledge.knowledge_base import KnowledgeBase
 from app.services.incident_service import IncidentService
 from app.services.report_service import (
@@ -12,6 +15,7 @@ from app.services.report_service import (
     render_markdown_report,
     render_printable_html_report,
 )
+from app.services.seed_service import seed_demo_incidents
 
 
 def _build_service(tmp_path: Path) -> IncidentService:
@@ -131,3 +135,92 @@ def test_technician_resolution_and_explicit_root_cause_confirmation(tmp_path: Pa
     md = render_markdown_report(report_data)
     assert "CONFIRMED" in md
     assert "Restarted runaway browser process" in md
+
+
+def test_resume_undo_and_audit_lock(tmp_path: Path) -> None:
+    service = _build_service(tmp_path)
+    created = service.create_incident(
+        description="My MacBook is connected to Wi-Fi but has no internet",
+        target_os="macos",
+    )
+    incident_id = created["incident"]["incident_id"]
+    session_id = created["session"]["session_id"]
+
+    # Step 1 Visit 1: inconclusive (stays on S1 with visit_count=1 and 1 test_result)
+    service.submit_step(session_id, result_code="inconclusive", user_notes="First check")
+    s_after_inc = service.load_session(session_id)
+    assert s_after_inc.current_step_id == "NET-001-S1"
+    assert s_after_inc.visit_counts["NET-001-S1"] == 1
+    ev_after_visit1 = len(s_after_inc.evidence)
+
+    # Step 1 Visit 2: link_connected -> advances to S2 with ruled_out causes
+    service.submit_step(session_id, outcome_id="link_connected", user_notes="Second check")
+    s_after_v2 = service.load_session(session_id)
+    assert s_after_v2.current_step_id == "NET-001-S2"
+    assert len(s_after_v2.ruled_out_causes) > 0
+
+    # Undo Visit 2 -> back to S1, preserves Visit 1 evidence, clears Visit 2 ruled_out causes
+    undone = service.undo_last_step(session_id)
+    assert undone.status == "active"
+    assert undone.current_step_id == "NET-001-S1"
+    assert undone.visit_counts == {"NET-001-S1": 1}
+    assert len(undone.evidence) == ev_after_visit1
+    assert undone.ruled_out_causes == []
+
+    # Pause via not_performed -> resume_session restores active status
+    service.submit_step(session_id, result_code="not_performed")
+    assert service.load_session(session_id).status == "paused"
+    assert service.get_incident(incident_id)["status"] == "paused"
+
+    resumed = service.resume_session(session_id)
+    assert resumed.status == "active"
+    assert service.get_incident(incident_id)["status"] == "in_progress"
+
+    # Undo also removes findings added by the undone step
+    service.submit_step(session_id, outcome_id="link_connected")
+    service.submit_step(session_id, outcome_id="apipa_or_no_ip")
+    assert len(service.get_findings(incident_id)) == 1
+    undone_s2 = service.undo_last_step(session_id)
+    assert undone_s2.current_step_id == "NET-001-S2"
+    assert len(service.get_findings(incident_id)) == 0
+
+    # Safety-stop locks session against undo and resume
+    service.submit_step(session_id, safety_flag_id="NET-RF-01")
+    with pytest.raises(DiagnosticEngineError):
+        service.undo_last_step(session_id)
+    with pytest.raises(DiagnosticEngineError):
+        service.resume_session(session_id)
+
+
+def test_list_incidents_filters_and_delete_cascade(tmp_path: Path) -> None:
+    service = _build_service(tmp_path)
+    c1 = service.create_incident("Mac Wi-Fi broken", target_os="macos", workflow_id="NET-001")
+    c2 = service.create_incident("Linux CPU spike", target_os="linux", workflow_id="OS-001")
+    service.submit_step(c2["session"]["session_id"], result_code="not_performed")
+
+    assert len(service.list_incidents(target_os="macos")) == 1
+    assert len(service.list_incidents(status="paused")) == 1
+    assert len(service.list_incidents(query="CPU")) == 1
+    assert len(service.list_incidents(query=c1["incident"]["incident_id"])) == 1
+    assert service.list_incidents(query="nonexistent-xyz") == []
+
+    # Delete cascades cleanly
+    inc1_id = c1["incident"]["incident_id"]
+    ses1_id = c1["session"]["session_id"]
+    assert service.delete_incident(inc1_id) is True
+    assert service.delete_incident(inc1_id) is False
+    assert service.get_incident(inc1_id) is None
+    with pytest.raises(KeyError):
+        service.load_session(ses1_id)
+
+
+def test_seed_demo_incidents_is_idempotent(tmp_path: Path) -> None:
+    service = _build_service(tmp_path)
+    assert seed_demo_incidents(service) == 3
+    # Second call does not duplicate rows
+    assert seed_demo_incidents(service) == 0
+
+    all_inc = service.list_incidents(limit=10)
+    assert len(all_inc) == 3
+    statuses = {inc["status"] for inc in all_inc}
+    assert statuses == {"resolved", "in_progress", "safety_stop"}

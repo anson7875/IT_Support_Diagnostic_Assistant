@@ -135,3 +135,103 @@ def test_session_step_content_localized_in_zh_and_en(tmp_path: Path) -> None:
     html_en = client.get(session_url).get_data(as_text=True)
     assert "Verify Physical Link and Wi-Fi Association" in html_en
     assert "Learning Notes" in html_en
+
+
+def test_friendly_flash_on_empty_step_submit(tmp_path: Path) -> None:
+    client = _make_client(tmp_path)
+    res_create = client.post(
+        "/incidents/create",
+        data={"description": "PC won't power on", "target_os": "windows"},
+        follow_redirects=False,
+    )
+    session_url = res_create.headers["Location"]
+
+    res_empty = client.post(f"{session_url}/submit", data={}, follow_redirects=False)
+    assert res_empty.status_code == 302
+    assert res_empty.headers["Location"].endswith(session_url)
+
+    html = client.get(session_url).get_data(as_text=True)
+    assert "alert-warning" in html
+    assert "請先選擇測試結果" in html
+
+
+def test_resume_undo_filter_and_delete_routes(tmp_path: Path) -> None:
+    client = _make_client(tmp_path)
+    res_create = client.post(
+        "/incidents/create",
+        data={"description": "MacBook Wi-Fi no internet", "target_os": "macos"},
+        follow_redirects=False,
+    )
+    session_url = res_create.headers["Location"]
+    session_id = session_url.rsplit("/", 1)[-1]
+
+    # Submit step 1 then undo via route
+    client.post(f"{session_url}/submit", data={"selection": "outcome:link_connected"})
+    assert "NET-001-S2" in client.get(session_url).get_data(as_text=True)
+    res_undo = client.post(f"{session_url}/undo", follow_redirects=True)
+    assert "NET-001-S1" in res_undo.get_data(as_text=True)
+
+    # Pause then resume via route
+    client.post(f"{session_url}/submit", data={"selection": "fallback:not_performed"})
+    home_paused = client.get("/?status=paused").get_data(as_text=True)
+    assert "恢復診斷" in home_paused
+    res_resume = client.post(f"/session/{session_id}/resume", follow_redirects=True)
+    assert "NET-001-S1" in res_resume.get_data(as_text=True)
+
+    # Delete incident via route
+    app = client.application
+    inc_id = app.config["INCIDENT_SERVICE"].load_session(session_id).incident_id
+    res_del = client.post(f"/incidents/{inc_id}/delete", follow_redirects=True)
+    assert res_del.status_code == 200
+    assert app.config["INCIDENT_SERVICE"].get_incident(inc_id) is None
+
+
+def test_csrf_protection_enforced_when_enabled(tmp_path: Path) -> None:
+    import re
+
+    app = create_app(
+        db_path=tmp_path / "csrf_test.db",
+        testing=True,
+        csrf_enabled=True,
+    )
+    client = app.test_client()
+
+    # Load homepage to establish session + CSRF token
+    html = client.get("/").get_data(as_text=True)
+    match = re.search(r'<meta name="csrf-token" content="([^"]+)"', html)
+    assert match is not None
+    token = match.group(1)
+
+    # Form POST without token -> 403
+    res_no_token = client.post(
+        "/incidents/create",
+        data={"description": "Test CSRF", "target_os": "windows"},
+    )
+    assert res_no_token.status_code == 403
+
+    # Form POST with valid token -> 302 redirect
+    res_with_token = client.post(
+        "/incidents/create",
+        data={
+            "csrf_token": token,
+            "description": "My PC won't power on",
+            "target_os": "windows",
+        },
+        follow_redirects=False,
+    )
+    assert res_with_token.status_code == 302
+
+    # JSON API POST without header -> 403
+    res_api_no = client.post(
+        "/api/parse-output",
+        json={"parser_key": "ping", "raw_output": "Request timed out."},
+    )
+    assert res_api_no.status_code == 403
+
+    # JSON API POST with X-CSRF-Token header -> 200
+    res_api_ok = client.post(
+        "/api/parse-output",
+        headers={"X-CSRF-Token": token},
+        json={"parser_key": "ping", "raw_output": "Request timed out."},
+    )
+    assert res_api_ok.status_code == 200

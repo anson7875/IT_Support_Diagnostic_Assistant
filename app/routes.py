@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import hmac
+import secrets
+from urllib.parse import urlparse
+
 from flask import (
     Blueprint,
     Response,
     abort,
     current_app,
+    flash,
     jsonify,
     redirect,
     render_template,
@@ -36,43 +41,105 @@ def _lang() -> str:
     return flask_session.get("lang", "zh")
 
 
+def _get_csrf_token() -> str:
+    token = flask_session.get("_csrf_token")
+    if not token:
+        token = secrets.token_hex(32)
+        flask_session["_csrf_token"] = token
+    return token
+
+
+def _safe_redirect_target(referrer: str | None) -> str:
+    if not referrer:
+        return url_for("main.index")
+    parsed_ref = urlparse(referrer)
+    parsed_host = urlparse(request.host_url)
+    if parsed_ref.netloc and parsed_ref.netloc != parsed_host.netloc:
+        return url_for("main.index")
+    if parsed_ref.scheme and parsed_ref.scheme not in {"http", "https"}:
+        return url_for("main.index")
+    return referrer
+
+
+@bp.before_app_request
+def verify_csrf_token() -> None:
+    if request.method != "POST":
+        return
+    if not current_app.config.get("CSRF_ENABLED", True):
+        return
+
+    session_token = flask_session.get("_csrf_token")
+    submitted_token = request.form.get("csrf_token") or request.headers.get(
+        "X-CSRF-Token"
+    )
+    if not session_token or not submitted_token:
+        abort(403, "Invalid or missing CSRF token.")
+    if not hmac.compare_digest(str(session_token), str(submitted_token)):
+        abort(403, "Invalid or missing CSRF token.")
+
+
 @bp.app_context_processor
 def inject_i18n() -> dict[str, object]:
     lang = _lang()
-    return {"lang": lang, "t": get_translations(lang)}
+    return {
+        "lang": lang,
+        "t": get_translations(lang),
+        "csrf_token": _get_csrf_token(),
+    }
 
 
 @bp.route("/set-lang/<lang_code>")
 def set_language(lang_code: str):
     if lang_code in ("zh", "en"):
         flask_session["lang"] = lang_code
-    next_url = request.referrer or url_for("main.index")
-    return redirect(next_url)
+    return redirect(_safe_redirect_target(request.referrer))
 
 
 @bp.route("/")
 def index():
     service = _service()
-    incidents = service.list_incidents(limit=25)
+    query = (request.args.get("q") or "").strip()
+    filter_os = (request.args.get("os") or "").strip().lower()
+    filter_status = (request.args.get("status") or "").strip().lower()
+
+    incidents = service.list_incidents(
+        limit=50,
+        query=query or None,
+        target_os=filter_os or None,
+        status=filter_status or None,
+    )
     workflows = service.kb.list_workflows(lang=_lang())
-    return render_template("index.html", incidents=incidents, workflows=workflows)
+    filters = {"q": query, "os": filter_os, "status": filter_status}
+    return render_template(
+        "index.html",
+        incidents=incidents,
+        workflows=workflows,
+        filters=filters,
+    )
 
 
 @bp.route("/incidents/create", methods=["POST"])
 def create_incident():
     service = _service()
+    t = get_translations(_lang())
     description = (request.form.get("description") or "").strip()
     target_os = (request.form.get("target_os") or "").strip() or None
     workflow_id = (request.form.get("workflow_id") or "").strip() or None
 
     if not description:
+        flash(t["err_empty_description"], "warning")
         return redirect(url_for("main.index"))
 
-    result = service.create_incident(
-        description=description,
-        target_os=target_os,
-        workflow_id=workflow_id,
-    )
+    try:
+        result = service.create_incident(
+            description=description,
+            target_os=target_os,
+            workflow_id=workflow_id,
+        )
+    except (KeyError, ValueError) as exc:
+        flash(str(exc), "warning")
+        return redirect(url_for("main.index"))
+
     incident = result["incident"]
     diag_session = result["session"]
 
@@ -92,10 +159,12 @@ def create_incident():
 @bp.route("/incidents/<incident_id>/start", methods=["POST"])
 def start_workflow_for_incident(incident_id: str):
     service = _service()
+    t = get_translations(_lang())
     workflow_id = (request.form.get("workflow_id") or "").strip()
     target_os = (request.form.get("target_os") or "windows").strip()
     if not workflow_id:
-        abort(400, "workflow_id is required")
+        flash(t["err_select_workflow"], "warning")
+        return redirect(url_for("main.index"))
 
     try:
         diag_session = service.start_session_for_incident(
@@ -104,9 +173,21 @@ def start_workflow_for_incident(incident_id: str):
             target_os=target_os,
         )
     except (KeyError, DiagnosticEngineError) as exc:
-        abort(400, str(exc))
+        flash(str(exc), "warning")
+        return redirect(url_for("main.index"))
 
     return redirect(url_for("main.view_session", session_id=diag_session.session_id))
+
+
+@bp.route("/incidents/<incident_id>/delete", methods=["POST"])
+def delete_incident(incident_id: str):
+    service = _service()
+    t = get_translations(_lang())
+    deleted = service.delete_incident(incident_id)
+    if not deleted:
+        abort(404)
+    flash(t["msg_incident_deleted"].format(incident_id=incident_id), "success")
+    return redirect(url_for("main.index"))
 
 
 @bp.route("/session/<session_id>")
@@ -138,6 +219,7 @@ def view_session(session_id: str):
 @bp.route("/session/<session_id>/submit", methods=["POST"])
 def submit_step(session_id: str):
     service = _service()
+    t = get_translations(_lang())
     safety_flag_id = (request.form.get("safety_flag_id") or "").strip() or None
     selection = (request.form.get("selection") or "").strip()
     raw_command_output = (request.form.get("raw_command_output") or "").strip() or None
@@ -152,6 +234,14 @@ def submit_step(session_id: str):
 
     try:
         diag_session = service.load_session(session_id)
+    except KeyError:
+        abort(404)
+
+    if not safety_flag_id and not outcome_id and not result_code and not raw_command_output:
+        flash(t["err_select_outcome"], "warning")
+        return redirect(url_for("main.view_session", session_id=session_id))
+
+    try:
         res = service.submit_step(
             session_id=session_id,
             outcome_id=outcome_id,
@@ -160,12 +250,45 @@ def submit_step(session_id: str):
             user_notes=user_notes,
             safety_flag_id=safety_flag_id,
         )
-    except (KeyError, DiagnosticEngineError, ValueError) as exc:
-        abort(400, str(exc))
+    except (DiagnosticEngineError, ValueError) as exc:
+        flash(str(exc), "warning")
+        return redirect(url_for("main.view_session", session_id=session_id))
 
     if res["status"] == "active":
         return redirect(url_for("main.view_session", session_id=session_id))
     return redirect(url_for("main.view_report", incident_id=diag_session.incident_id))
+
+
+@bp.route("/session/<session_id>/resume", methods=["POST"])
+def resume_session(session_id: str):
+    service = _service()
+    t = get_translations(_lang())
+    try:
+        diag_session = service.resume_session(session_id)
+    except KeyError:
+        abort(404)
+    except DiagnosticEngineError as exc:
+        flash(str(exc), "warning")
+        return redirect(url_for("main.index"))
+
+    flash(t["msg_session_resumed"], "success")
+    return redirect(url_for("main.view_session", session_id=diag_session.session_id))
+
+
+@bp.route("/session/<session_id>/undo", methods=["POST"])
+def undo_last_step(session_id: str):
+    service = _service()
+    t = get_translations(_lang())
+    try:
+        diag_session = service.undo_last_step(session_id)
+    except KeyError:
+        abort(404)
+    except DiagnosticEngineError as exc:
+        flash(str(exc), "warning")
+        return redirect(url_for("main.view_session", session_id=session_id))
+
+    flash(t["msg_step_undone"], "info")
+    return redirect(url_for("main.view_session", session_id=diag_session.session_id))
 
 
 @bp.route("/api/parse-output", methods=["POST"])

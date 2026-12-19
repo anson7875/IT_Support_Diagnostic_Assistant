@@ -544,18 +544,12 @@ where appropriate, with clear explanations.
 
 ## 16. Current Project Status
 
-Project setup and foundational design documentation have been completed and aligned for cross-OS support (Windows, Linux, macOS) and focused MVP delivery.
+Phases 0 through 6 (design docs, JSON Knowledge Base schema & 3 flagship cross-OS workflows, deterministic Diagnostic Engine, EN/ZH-Hant Output Parser, SQLite persistence, bilingual Flask web workbench, L1→L2 handoff reports, and floating Learning Notes) are completed.
 
-Current task:
-Phase 2.1 — Finalize and validate the Diagnostic Knowledge Base JSON schema, including:
+Current phase:
+Phase 7 — Quality Assurance, Security Hardening, CI/CD, and Deployment Preparation (branch `feat/polish-security-ci`), including:
 
-- Workflow structure (with cross-OS support)
-- Diagnostic step structure (with `os_variants`, `outcomes`, `command_risk_level`, `learning_content`)
-- Conditional branching and cycle limits
-- Evidence and test-result representations
-- Safety warnings and `safety_stop` trigger rules
-- Technical references
-
-Validate the schema using 3 flagship MVP workflows (Hardware, Cross-OS Operating System, Cross-OS Networking).
-
-Do not begin large-scale implementation before the foundational JSON schema is finalized and validated.
+- UX polish: resume paused sessions, undo last step (locked on finalized/safety-stopped sessions), friendly flash validation, incident search/filter/delete, Traditional Chinese Windows `ipconfig`/`ping` parsing, localized quick demo buttons.
+- Security hardening: zero-dependency CSRF protection, safe DOM rendering in `app.js`, environment-controlled `SECRET_KEY` and `FLASK_DEBUG`.
+- CI/CD & Live Demo readiness: GitHub Actions workflow (`.github/workflows/ci.yml`), `render.yaml`, `gunicorn`, and idempotent `DEMO_SEED=1` demo seeding (`app/services/seed_service.py`).
+- Next planned milestone (Branch 2): independent Cross-OS Learning Hub (`/learn`), `NET-002` + `dns_lookup` parser, `OS-002` (BSOD/Kernel Panic), and bilingual report language toggle.

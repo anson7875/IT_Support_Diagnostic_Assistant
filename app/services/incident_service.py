@@ -16,6 +16,7 @@ from app.database.db import Database
 from app.diagnostic.classifier import classify_incident
 from app.diagnostic.diagnostic_engine import (
     DiagnosticEngine,
+    DiagnosticEngineError,
     DiagnosticSession,
     EvidenceRecord,
     FindingRecord,
@@ -200,22 +201,209 @@ class IncidentService:
             )
             return incident
 
-    def list_incidents(self, limit: int = 50) -> list[dict[str, Any]]:
-        """List recent incidents ordered newest-first."""
+    def list_incidents(
+        self,
+        limit: int = 50,
+        query: str | None = None,
+        target_os: str | None = None,
+        status: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """List recent incidents ordered newest-first with optional search/filter criteria."""
+        clauses: list[str] = []
+        params: list[Any] = []
+
+        clean_query = (query or "").strip()
+        if clean_query:
+            like = f"%{clean_query}%"
+            clauses.append("(i.incident_id LIKE ? OR i.description LIKE ?)")
+            params.extend([like, like])
+
+        clean_os = (target_os or "").strip().lower()
+        if clean_os in CONCRETE_OS_VALUES:
+            clauses.append("i.target_os = ?")
+            params.append(clean_os)
+
+        clean_status = (status or "").strip().lower()
+        if clean_status:
+            clauses.append("i.status = ?")
+            params.append(clean_status)
+
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        params.append(limit)
+
         with self.db.connect() as conn:
             rows = conn.execute(
-                """
+                f"""
                 SELECT i.*,
                        (SELECT s.session_id FROM diagnostic_sessions s
                         WHERE s.incident_id = i.incident_id
-                        ORDER BY s.created_at DESC LIMIT 1) AS latest_session_id
+                        ORDER BY s.created_at DESC LIMIT 1) AS latest_session_id,
+                       (SELECT s.status FROM diagnostic_sessions s
+                        WHERE s.incident_id = i.incident_id
+                        ORDER BY s.created_at DESC LIMIT 1) AS latest_session_status
                 FROM incidents i
+                {where_sql}
                 ORDER BY i.created_at DESC
                 LIMIT ?
                 """,
-                (limit,),
+                tuple(params),
             ).fetchall()
             return [dict(r) for r in rows]
+
+    def resume_session(self, session_id: str) -> DiagnosticSession:
+        """Resume a paused diagnostic session back to active status."""
+        session = self.load_session(session_id)
+        if session.status != "paused" or session.current_step_id is None:
+            raise DiagnosticEngineError(
+                f"Cannot resume session with status '{session.status}'."
+            )
+
+        now = _utc_now()
+        with self.db.connect() as conn:
+            conn.execute(
+                """
+                UPDATE diagnostic_sessions
+                SET status = 'active', updated_at = ?
+                WHERE session_id = ?
+                """,
+                (now, session_id),
+            )
+            conn.execute(
+                """
+                UPDATE incidents
+                SET status = 'in_progress', updated_at = ?
+                WHERE incident_id = ?
+                """,
+                (now, session.incident_id),
+            )
+        return self.load_session(session_id)
+
+    def undo_last_step(self, session_id: str) -> DiagnosticSession:
+        """Revert the most recent diagnostic step on an active or paused session.
+
+        Finalized (`completed`), `escalated`, and `safety_stop` sessions are
+        audit-locked and cannot be rolled back.
+        """
+        session = self.load_session(session_id)
+        if session.status not in {"active", "paused"}:
+            raise DiagnosticEngineError(
+                f"Cannot undo finalized or safety-stopped session (status='{session.status}')."
+            )
+        if not session.history:
+            raise DiagnosticEngineError("No diagnostic steps to undo.")
+
+        now = _utc_now()
+        with self.db.connect() as conn:
+            last_row = conn.execute(
+                "SELECT * FROM step_results WHERE session_id = ? ORDER BY id DESC LIMIT 1",
+                (session_id,),
+            ).fetchone()
+            if last_row is None:
+                raise DiagnosticEngineError("No diagnostic steps to undo.")
+
+            undone_step_id = last_row["step_id"]
+            undone_outcome_id = last_row["outcome_id"]
+
+            # Delete ONLY evidence records belonging to this specific undone submission
+            test_rows = conn.execute(
+                """
+                SELECT id FROM evidence_records
+                WHERE session_id = ? AND step_id = ? AND evidence_type = 'test_result'
+                ORDER BY id DESC LIMIT 2
+                """,
+                (session_id, undone_step_id),
+            ).fetchall()
+            prev_test_id = test_rows[1]["id"] if len(test_rows) >= 2 else 0
+            conn.execute(
+                """
+                DELETE FROM evidence_records
+                WHERE session_id = ? AND step_id = ? AND id > ?
+                """,
+                (session_id, undone_step_id, prev_test_id),
+            )
+
+            # If the undone outcome created a finding, remove its latest record
+            if undone_outcome_id:
+                try:
+                    step_def = self.kb.get_step(session.workflow_id, undone_step_id)
+                    for outcome in step_def.get("outcomes", []):
+                        if outcome["outcome_id"] == undone_outcome_id:
+                            if outcome.get("finding_hint"):
+                                conn.execute(
+                                    """
+                                    DELETE FROM findings
+                                    WHERE id = (
+                                        SELECT MAX(id) FROM findings
+                                        WHERE session_id = ? AND step_id = ?
+                                    )
+                                    """,
+                                    (session_id, undone_step_id),
+                                )
+                            break
+                except KeyError:
+                    pass
+
+            conn.execute("DELETE FROM step_results WHERE id = ?", (last_row["id"],))
+
+            # Deterministically recompute visit_counts and ruled_out_causes from remaining history
+            remaining_rows = conn.execute(
+                "SELECT step_id, outcome_id FROM step_results WHERE session_id = ? ORDER BY id ASC",
+                (session_id,),
+            ).fetchall()
+
+            visit_counts: dict[str, int] = {}
+            ruled_out_causes: list[str] = []
+            for r in remaining_rows:
+                sid = r["step_id"]
+                visit_counts[sid] = visit_counts.get(sid, 0) + 1
+                oid = r["outcome_id"]
+                if oid:
+                    try:
+                        s_def = self.kb.get_step(session.workflow_id, sid)
+                        for o in s_def.get("outcomes", []):
+                            if o["outcome_id"] == oid:
+                                for item in o.get("rules_out", []):
+                                    if item not in ruled_out_causes:
+                                        ruled_out_causes.append(item)
+                                break
+                    except KeyError:
+                        pass
+
+            conn.execute(
+                """
+                UPDATE diagnostic_sessions
+                SET current_step_id = ?, status = 'active', visit_counts_json = ?,
+                    ruled_out_json = ?, safety_alert_json = NULL, escalation_reason = NULL,
+                    updated_at = ?
+                WHERE session_id = ?
+                """,
+                (
+                    undone_step_id,
+                    json.dumps(visit_counts),
+                    json.dumps(ruled_out_causes, ensure_ascii=False),
+                    now,
+                    session_id,
+                ),
+            )
+            conn.execute(
+                """
+                UPDATE incidents
+                SET status = 'in_progress', updated_at = ?
+                WHERE incident_id = ?
+                """,
+                (now, session.incident_id),
+            )
+
+        return self.load_session(session_id)
+
+    def delete_incident(self, incident_id: str) -> bool:
+        """Delete an incident and all cascaded session/evidence/finding records."""
+        with self.db.connect() as conn:
+            cursor = conn.execute(
+                "DELETE FROM incidents WHERE incident_id = ?",
+                (incident_id,),
+            )
+            return cursor.rowcount > 0
 
     def load_session(self, session_id: str) -> DiagnosticSession:
         """Reconstruct a complete DiagnosticSession (including history, evidence, findings) from SQLite."""

@@ -64,9 +64,13 @@ def parse_ip_config(
 
     ipv4_candidates: list[str] = []
 
-    # Windows ipconfig format: "IPv4 Address. . . . . . . . . . . : 192.168.1.25(Preferred)"
+    # Windows ipconfig format (English & Traditional Chinese):
+    # "IPv4 Address. . . . . . . . . . . : 192.168.1.25(Preferred)"
+    # "自動設定 IPv4 位址 . . . . . . . : 169.254.12.34(偏好選項)"
     for match in re.finditer(
-        rf"IPv4 Address[^\n:]*:\s*({IPV4_PATTERN})", text, re.IGNORECASE
+        rf"(?:IPv4\s*(?:Address|位址))[^\n:：]*[:：]\s*({IPV4_PATTERN})",
+        text,
+        re.IGNORECASE,
     ):
         ipv4_candidates.append(match.group(1))
 
@@ -82,10 +86,10 @@ def parse_ip_config(
         if _is_valid_ipv4(ip) and not ip.startswith("127.") and ip not in ipv4_addresses:
             ipv4_addresses.append(ip)
 
-    # Extract Default Gateway across Windows, Linux (`ip r`), and macOS (`route -n get default`)
+    # Extract Default Gateway across Windows (EN/ZH-Hant), Linux (`ip r`), and macOS (`route -n get default`)
     gateway: str | None = None
     gateway_patterns = [
-        rf"Default Gateway[^\n:]*:\s*({IPV4_PATTERN})",
+        rf"(?:Default Gateway|預設閘道)[^\n:：]*[:：]\s*({IPV4_PATTERN})",
         rf"default\s+via\s+({IPV4_PATTERN})",
         rf"gateway:\s*({IPV4_PATTERN})",
     ]
@@ -97,7 +101,11 @@ def parse_ip_config(
 
     has_blank_gateway_label = (
         gateway is None
-        and re.search(r"Default Gateway[^\n:]*:\s*(?:\r?\n|$)", text, re.IGNORECASE)
+        and re.search(
+            r"(?:Default Gateway|預設閘道)[^\n:：]*[:：]\s*(?:\r?\n|$)",
+            text,
+            re.IGNORECASE,
+        )
         is not None
     )
 
@@ -106,7 +114,7 @@ def parse_ip_config(
 
     interface_down = bool(
         re.search(
-            r"Media disconnected|status:\s*inactive|NO-CARRIER|state\s+DOWN",
+            r"Media disconnected|媒體已中斷連線|status:\s*inactive|NO-CARRIER|state\s+DOWN",
             text,
             re.IGNORECASE,
         )
@@ -213,6 +221,16 @@ def parse_ping(raw_output: str, target_os: str = "windows") -> ParsedCommandResu
         received = int(win_pkt.group(2))
         packet_loss_pct = float(win_pkt.group(3))
 
+    # Windows (Traditional Chinese): "封包: 已傳送 = 4，已收到 = 4，已遺失 = 0 (0% 遺失)"
+    zh_win_pkt = re.search(
+        r"已傳送\s*=\s*(\d+)[,，]\s*已收到\s*=\s*(\d+)[,，]\s*已遺失\s*=\s*\d+\s*\((\d+(?:\.\d+)?)%\s*遺失\)",
+        text,
+    )
+    if zh_win_pkt and packet_loss_pct is None:
+        transmitted = int(zh_win_pkt.group(1))
+        received = int(zh_win_pkt.group(2))
+        packet_loss_pct = float(zh_win_pkt.group(3))
+
     # Linux / macOS:
     # "4 packets transmitted, 4 received, 0% packet loss"
     # "4 packets transmitted, 4 packets received, 0.0% packet loss"
@@ -226,8 +244,8 @@ def parse_ping(raw_output: str, target_os: str = "windows") -> ParsedCommandResu
         received = int(unix_pkt.group(2))
         packet_loss_pct = float(unix_pkt.group(3))
 
-    # Windows latency: "Average = 12ms"
-    win_avg = re.search(r"Average\s*=\s*(\d+(?:\.\d+)?)\s*ms", text, re.IGNORECASE)
+    # Windows latency (EN & ZH-Hant): "Average = 12ms" / "平均 = 12ms"
+    win_avg = re.search(r"(?:Average|平均)\s*=\s*(\d+(?:\.\d+)?)\s*ms", text, re.IGNORECASE)
     if win_avg:
         avg_latency_ms = float(win_avg.group(1))
 
@@ -245,7 +263,8 @@ def parse_ping(raw_output: str, target_os: str = "windows") -> ParsedCommandResu
     failure_indicator = bool(
         re.search(
             r"Request timed out|Destination host unreachable|100(?:\.0)?%\s*(?:packet\s+)?loss|"
-            r"could not find host|Name or service not known|cannot resolve|General failure",
+            r"could not find host|Name or service not known|cannot resolve|General failure|"
+            r"要求等候逾時|無法連線到目的地主機|找不到主機|一般失敗|100(?:\.0)?%\s*遺失",
             text,
             re.IGNORECASE,
         )

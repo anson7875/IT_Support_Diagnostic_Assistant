@@ -1,8 +1,8 @@
 # IT Support Diagnostic & Case Management System
 
 **Document Type:** System Architecture  
-**Version:** 1.1  
-**Project Status:** Design Aligned (Pre-Schema Validation)
+**Version:** 1.2  
+**Project Status:** MVP Implemented (Synced with Source Modules)
 
 ---
 
@@ -54,8 +54,9 @@ Responsible for coordinating application workflows.
 
 Main modules:
 
-- incident_service.py
-- report_service.py
+- app/services/incident_service.py
+- app/services/report_service.py
+- app/services/seed_service.py (optional idempotent demo seed when `DEMO_SEED=1`)
 
 Responsibilities:
 
@@ -71,11 +72,12 @@ Responsible for diagnostic processing and rule evaluation.
 
 Main modules:
 
-- keyword_extractor.py
-- classifier.py
-- output_parser.py
-- diagnostic_engine.py
-- troubleshooting.py
+- app/diagnostic/keyword_extractor.py
+- app/diagnostic/classifier.py
+- app/diagnostic/output_parser.py
+- app/diagnostic/diagnostic_engine.py
+
+*(Note: Web orchestration previously sketched as `troubleshooting.py` is implemented directly in `app/routes.py` + `app/services/incident_service.py`, with UI translations in `app/i18n.py`.)*
 
 Responsibilities:
 
@@ -113,8 +115,7 @@ Responsible for persistent data storage and retrieval.
 
 Main modules:
 
-- models.py
-- db.py
+- app/database/db.py *(SQLite schema, connection management, and parameterized queries; separate `models.py` ORM was intentionally omitted to keep the MVP lightweight and stdlib-only)*
 
 Technology:
 

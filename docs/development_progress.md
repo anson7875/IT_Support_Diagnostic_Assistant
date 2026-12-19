@@ -1,19 +1,17 @@
 # IT Support Diagnostic & Case Management System
 
 **Document Type:** Development Progress  
-**Version:** 1.1  
-**Last Updated:** 2026-11-22  
-**Project Status:** Planning and Technical Design (Aligned for Cross-OS MVP)
+**Version:** 1.3  
+**Last Updated:** 2026-12-19  
+**Project Status:** MVP Completed — Phase 7 QA, Security Hardening, CI & Deployment Prep (In Progress)
 
 ---
 
 ## 1. Overall Project Status
 
-The project is currently in the initial planning and technical design stage.
+Phases 0 through 6 (core architecture, JSON knowledge base, deterministic diagnostic engine, cross-OS output parser, SQLite persistence, bilingual Flask workbench, L1→L2 handoff reports, and floating Learning Notes) are **completed and verified**.
 
-The project directory and foundational documentation have been created.
-
-Core application development has not yet started.
+The project is currently in **Phase 7 — Quality Assurance, Security Hardening, CI/CD, and Deployment Preparation** on branch `feat/polish-security-ci`.
 
 ### Current Status
 
@@ -22,18 +20,19 @@ Core application development has not yet started.
 | Project Initialization | Completed |
 | Master Project Instructions | Completed |
 | Product Specification | Completed |
-| System Architecture | Completed |
+| System Architecture | Completed (synced with implemented modules) |
 | Knowledge Base Design | Completed |
-| Development Progress Documentation | In Progress |
-| JSON Knowledge Base Implementation | Completed |
-| Diagnostic Engine Implementation | Completed |
-| Automated Testing | Completed for MVP (49 tests passing: KB + Parser + Engine + Classifier + DB + Reports + Web) |
-| Flask Application | Completed (Bilingual Traditional Chinese / English) |
+| Development Progress Documentation | Updated (v1.3) |
+| JSON Knowledge Base Implementation | Completed (`NET-001`, `HW-001`, `OS-001` + `translations_zh.json`) |
+| Diagnostic Engine Implementation | Completed (including `output_parser.py` EN + ZH-Hant Windows support) |
+| Automated Testing | Completed (58 tests passing: KB + EN/ZH-Hant Parser + Engine + Classifier + DB/Undo/Resume/Seed + Reports + Web/CSRF) |
+| Flask Application | Completed (Bilingual ZH/EN, CSRF protection, Flash validation, Resume/Undo/Search/Delete) |
 | SQLite Integration | Completed |
 | Incident Management | Completed |
-| Report Generation | Completed |
+| Report Generation | Completed (Markdown & Printable HTML) |
 | Portfolio README Documentation | Completed |
-| Deployment | Pending |
+| CI/CD (GitHub Actions) | Added (`.github/workflows/ci.yml`) |
+| Deployment Config (Render + `DEMO_SEED`) | Added (`render.yaml`, `gunicorn`, `seed_service.py`) |
 
 ---
 
@@ -109,106 +108,59 @@ Modular layered architecture with a data-driven diagnostic engine.
 
 Current stage:
 
-Foundational Technical Design.
+**Phase 7 — Quality Assurance, Security Hardening, CI/CD, and Deployment Preparation.**
 
-The next objective is to validate and implement the diagnostic knowledge base before developing the complete diagnostic engine.
-
-The knowledge base is the foundation for workflow execution and conditional decision-making.
+Phases 0 through 6 are implemented and verified. Current work focuses on UX polish (resume paused sessions, undo last step, incident search/filter/delete, Traditional Chinese Windows output parsing), security hardening (CSRF, safe DOM rendering, environment-controlled `SECRET_KEY` and `FLASK_DEBUG`), automated CI via GitHub Actions, and Render Live Demo readiness.
 
 ---
 
-## 4. Pending Development Tasks
+## 4. Phase Status Breakdown
 
-### Phase 2 — Knowledge Base Foundation
+### Phase 2 — Knowledge Base Foundation (Completed)
 
-Pending tasks:
+- Defined and validated formal JSON schema (`app/data/workflow_schema.json`).
+- Created 3 flagship MVP workflows: `NET-001`, `HW-001`, `OS-001` plus `translations_zh.json`.
+- Implemented `app/knowledge/knowledge_base.py` loading, validation, cycle/reachability checks, and cross-OS resolution.
+- Verified with `tests/test_knowledge_base.py`.
 
-- Define and validate the final JSON schema (including `os_variants`, `outcomes`, `command_risk_level`, `learning_content`, `parser_key`, and `safety_red_flags`).
-- Create the 3 flagship MVP workflows:
-  - `NET-001` (No Internet Connectivity — Windows/Linux/macOS)
-  - `HW-001` (PC Does Not Power On / No Display)
-  - `OS-001` (Slow System Performance / High Resource Usage — Windows/Linux/macOS)
-- Implement `knowledge_base.py` loading and structural validation.
-- Create automated knowledge base tests.
+### Phase 3 — Diagnostic Engine & Output Parser Foundation (Completed)
 
-### Phase 3 — Diagnostic Engine & Output Parser Foundation
+- Implemented `app/diagnostic/diagnostic_engine.py` (state machine, multi-outcome & fallback transitions, `max_visits` cycle protection, priority `safety_stop` override).
+- Implemented `app/diagnostic/output_parser.py` for cross-OS `ip_config` and `ping` (including Traditional Chinese Windows output).
+- Verified with `tests/test_diagnostic_engine.py` and `tests/test_output_parser.py`.
 
-Pending tasks:
+### Phase 4 — Incident and Evidence Management (Completed)
 
-- Implement workflow initialization and target OS resolution.
-- Implement diagnostic session state.
-- Implement diagnostic step retrieval.
-- Implement multi-outcome and fallback test-result validation.
-- Implement conditional branching and cycle control (`max_visits`).
-- Implement diagnostic termination and safety escalation (`safety_stop`).
-- Implement lightweight deterministic `output_parser.py` for key commands (`ping`, `ipconfig`/`ifconfig`/`ip a`).
-- Create diagnostic engine and output parser unit tests.
+- Implemented SQLite schema and transactional manager (`app/database/db.py`).
+- Implemented incident/session lifecycle, evidence records, findings, technician confirmation, resume, undo last step, search/filter, and cascade delete (`app/services/incident_service.py`).
+- Implemented optional idempotent `DEMO_SEED=1` demo seeding (`app/services/seed_service.py`).
+- Verified with `tests/test_incident_and_report.py`.
 
-### Phase 4 — Incident and Evidence Management
+### Phase 5 — Flask Application (Completed)
 
-Pending tasks:
+- Implemented application factory (`app/__init__.py`), routes & CSRF guard (`app/routes.py`), and bilingual strings (`app/i18n.py`).
+- Built incident submission, workflow selection fallback, single-column diagnostic workbench, command auto-parser API, and safe DOM rendering (`app/static/js/app.js`).
+- Verified with `tests/test_web_routes.py`.
 
-- Define database schema.
-- Implement SQLite initialization.
-- Define incident records.
-- Define diagnostic session records.
-- Define test-result records.
-- Define evidence records.
-- Implement incident services.
-- Test database operations.
+### Phase 6 — Reports and Cross-OS Learning Mode (Completed)
 
-### Phase 5 — Flask Application
+- Implemented L1-to-L2 handoff reports in Markdown and printable HTML (`app/services/report_service.py`).
+- Built floating slide-over Learning Notes (`學習筆記`) and Diagnostic Progress (`診斷進度`) drawers.
 
-Pending tasks:
+### Phase 7 — Quality Assurance and Deployment (In Progress)
 
-- Initialize Flask application.
-- Implement application routes.
-- Build incident input interface.
-- Build diagnostic workflow interface.
-- Display diagnostic results.
-- Integrate application services.
-
-### Phase 6 — Reports and Cross-OS Learning Mode
-
-Pending tasks:
-
-- Implement handoff-ready incident & escalation report generation (Markdown / printable HTML, ruled-out causes, evidence chain).
-- Build expandable Cross-OS Learning Panel (technical explanations, test limitations, command risk badges, and Windows/Linux/macOS comparison tabs).
-- Review report accuracy and traceability.
-
-### Phase 7 — Quality Assurance and Deployment
-
-Pending tasks:
-
-- Expand automated test coverage.
-- Review safety requirements.
-- Improve error handling.
-- Complete README documentation.
-- Configure GitHub repository.
-- Add CI/CD where appropriate.
-- Prepare deployment.
+- Expanded automated test coverage (ZH-Hant Windows parser, undo/resume/filter/delete, demo seed, CSRF protection).
+- Added GitHub Actions CI (`.github/workflows/ci.yml`).
+- Added Render deployment blueprint (`render.yaml`) and `gunicorn`.
+- Synced project documentation and `README.md`.
+- Next planned milestone (Branch 2): independent Cross-OS Learning Hub (`/learn`), `NET-002` + `dns_lookup` parser, `OS-002` (BSOD/Kernel Panic), and bilingual report toggle.
 
 ---
 
 ## 5. Immediate Next Action
 
-The next development task is:
-
-**Phase 2.1 — Finalize and validate the JSON Knowledge Base Schema.**
-
-Before writing the Python engine, finalize and validate the concrete JSON schema against the 3 flagship MVP workflows (`NET-001`, `HW-001`, `OS-001`).
-
-The validation should confirm:
-
-1. All categories can use the same workflow structure.
-2. Diagnostic steps can support different types of tests.
-3. Every supported test result has a defined transition or safe default policy.
-4. Conditional branching works without workflow-specific Python code.
-5. Safety-stop conditions override normal workflow progression.
-6. Evidence can be associated with incidents and diagnostic steps.
-7. Invalid workflows can be rejected before execution.
-
-The schema must be agreed upon before large-scale workflow creation.
+1. Verify GitHub Actions CI passes on branch `feat/polish-security-ci` and merge via Pull Request.
+2. Start Branch 2 (`feat/learning-hub-and-workflows`) for `/learn`, `NET-002`/`OS-002`, `dns_lookup` parser, and bilingual reports.
 
 ---
 
@@ -248,7 +200,7 @@ Never report planned functionality as implemented functionality.
 | M4 | Incident and evidence management | Completed |
 | M5 | Flask application | Completed |
 | M6 | Reports and learning mode | Completed |
-| M7 | QA and deployment | Pending |
+| M7 | QA, CI/CD, and deployment | In Progress |
 
 ---
 
@@ -256,20 +208,51 @@ Never report planned functionality as implemented functionality.
 
 ```text
 IT_Support_Diagnostic_Assistant/
-│
+├── .github/workflows/ci.yml
 ├── AGENTS.md
 ├── README.md
-│
-└── docs/
-    ├── project_specification.md
-    ├── architecture.md
-    ├── knowledge_base_design.md
-    └── development_progress.md
+├── render.yaml
+├── requirements.txt
+├── run.py
+├── docs/
+│   ├── project_specification.md
+│   ├── architecture.md
+│   ├── knowledge_base_design.md
+│   └── development_progress.md
+├── app/
+│   ├── __init__.py
+│   ├── i18n.py
+│   ├── routes.py
+│   ├── data/
+│   │   ├── workflow_schema.json
+│   │   ├── network_rules.json
+│   │   ├── hardware_rules.json
+│   │   ├── os_rules.json
+│   │   └── translations_zh.json
+│   ├── database/
+│   │   └── db.py
+│   ├── diagnostic/
+│   │   ├── classifier.py
+│   │   ├── diagnostic_engine.py
+│   │   ├── keyword_extractor.py
+│   │   └── output_parser.py
+│   ├── knowledge/
+│   │   └── knowledge_base.py
+│   ├── services/
+│   │   ├── incident_service.py
+│   │   ├── report_service.py
+│   │   └── seed_service.py
+│   ├── static/
+│   └── templates/
+├── tests/
+│   ├── test_classifier.py
+│   ├── test_diagnostic_engine.py
+│   ├── test_incident_and_report.py
+│   ├── test_knowledge_base.py
+│   ├── test_output_parser.py
+│   └── test_web_routes.py
+└── instance/
 ```
-
-This represents the current documentation structure.
-
-Application source code, tests, and diagnostic data have not yet been created.
 
 ---
 
