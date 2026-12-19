@@ -95,9 +95,15 @@ def test_end_to_end_web_flow_and_report_exports(tmp_path: Path) -> None:
     assert res_print.status_code == 200
     assert "<!DOCTYPE html>" in res_print.get_data(as_text=True)
 
-    res_md = client.get(f"{report_url}/markdown")
-    assert res_md.status_code == 200
-    assert "# IT Incident" in res_md.get_data(as_text=True)
+    # Default session language is zh -> report markdown defaults to zh
+    res_md_zh = client.get(f"{report_url}/markdown")
+    assert res_md_zh.status_code == 200
+    assert "IT 故障事件與升級交接報告" in res_md_zh.get_data(as_text=True)
+
+    # Explicit report_lang=en toggle -> English handoff report
+    res_md_en = client.get(f"{report_url}/markdown?report_lang=en")
+    assert res_md_en.status_code == 200
+    assert "# IT Incident" in res_md_en.get_data(as_text=True)
 
 
 def test_ambiguous_incident_prompts_workflow_selection(tmp_path: Path) -> None:
@@ -235,3 +241,38 @@ def test_csrf_protection_enforced_when_enabled(tmp_path: Path) -> None:
         json={"parser_key": "ping", "raw_output": "Request timed out."},
     )
     assert res_api_ok.status_code == 200
+
+
+def test_learning_hub_and_localized_progress_drawer(tmp_path: Path) -> None:
+    client = _make_client(tmp_path)
+
+    # Default zh Learning Hub shows all 5 workflows
+    res_learn = client.get("/learn")
+    html_learn = res_learn.get_data(as_text=True)
+    assert res_learn.status_code == 200
+    assert "跨 OS 診斷與指令速查中心" in html_learn
+    for wid in ("NET-001", "NET-002", "HW-001", "OS-001", "OS-002"):
+        assert wid in html_learn
+
+    # Category filter & search
+    html_os = client.get("/learn?category=os&q=BSOD").get_data(as_text=True)
+    assert "OS-002" in html_os
+    assert "NET-001" not in html_os
+
+    # English toggle on Learning Hub
+    client.get("/set-lang/en")
+    html_en = client.get("/learn").get_data(as_text=True)
+    assert "Cross-OS Diagnostic &amp; Command Reference Hub" in html_en
+
+    # Progress drawer localizes history & ruled-out causes in zh mode
+    client.get("/set-lang/zh")
+    res_create = client.post(
+        "/incidents/create",
+        data={"description": "My MacBook is connected to Wi-Fi but has no internet", "target_os": "macos"},
+        follow_redirects=False,
+    )
+    session_url = res_create.headers["Location"]
+    client.post(f"{session_url}/submit", data={"selection": "outcome:link_connected"})
+    session_html = client.get(session_url).get_data(as_text=True)
+    assert "檢查實體網路線與 Wi-Fi 連線狀態" in session_html
+    assert "飛航模式已開啟" in session_html

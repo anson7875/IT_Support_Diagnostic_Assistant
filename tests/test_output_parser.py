@@ -6,6 +6,7 @@ import pytest
 
 from app.diagnostic.output_parser import (
     parse_command_output,
+    parse_dns_lookup,
     parse_ip_config,
     parse_ping,
 )
@@ -200,3 +201,72 @@ def test_parse_windows_zh_hant_ping_variants() -> None:
 
     timeout_res = parse_ping("要求等候逾時。", target_os="windows")
     assert timeout_res.suggested_result_code == "abnormal"
+
+
+def test_parse_dns_lookup_nslookup_en_and_excludes_resolver_ip() -> None:
+    sample = """
+    Server:  router.local
+    Address:  192.168.1.1
+
+    Non-authoritative answer:
+    Name:    example.com
+    Address:  93.184.216.34
+    """
+    res = parse_dns_lookup(sample, target_os="windows")
+    assert res.suggested_result_code == "normal"
+    assert res.extracted_metrics["dns_server"] == "192.168.1.1"
+    assert res.extracted_metrics["resolved_ips"] == ["93.184.216.34"]
+    assert res.extracted_metrics["error_type"] is None
+
+
+def test_parse_dns_lookup_nslookup_zh_hant_and_failures() -> None:
+    ok_zh = """
+    伺服器:  UnKnown
+    Address:  192.168.50.1
+
+    未經授權的回答:
+    名稱:    example.com
+    Address:  93.184.216.34
+    """
+    res_ok = parse_dns_lookup(ok_zh, target_os="windows")
+    assert res_ok.suggested_result_code == "normal"
+    assert res_ok.extracted_metrics["dns_server"] == "192.168.50.1"
+    assert res_ok.extracted_metrics["resolved_ips"] == ["93.184.216.34"]
+
+    nx_sample = """
+    Server:  dns.google
+    Address:  8.8.8.8
+
+    *** dns.google can't find nonexistent.invalid: Non-existent domain
+    """
+    res_nx = parse_command_output("dns_lookup", nx_sample, target_os="windows")
+    assert res_nx.suggested_result_code == "abnormal"
+    assert res_nx.extracted_metrics["error_type"] == "nxdomain"
+    assert res_nx.extracted_metrics["resolved_ips"] == []
+
+
+def test_parse_dns_lookup_dig_full_short_and_servfail() -> None:
+    dig_full = """
+    ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 12345
+    ;; ANSWER SECTION:
+    example.com.        300    IN    A    93.184.216.34
+    ;; SERVER: 1.1.1.1#53(1.1.1.1)
+    """
+    res_full = parse_dns_lookup(dig_full, target_os="linux")
+    assert res_full.suggested_result_code == "normal"
+    assert res_full.extracted_metrics["dns_server"] == "1.1.1.1"
+    assert res_full.extracted_metrics["resolved_ips"] == ["93.184.216.34"]
+
+    res_short = parse_dns_lookup("93.184.216.34\n", target_os="linux")
+    assert res_short.suggested_result_code == "normal"
+    assert res_short.extracted_metrics["resolved_ips"] == ["93.184.216.34"]
+
+    dig_servfail = """
+    ;; ->>HEADER<<- opcode: QUERY, status: SERVFAIL, id: 999
+    ;; SERVER: 192.168.1.1#53(192.168.1.1)
+    """
+    res_fail = parse_dns_lookup(dig_servfail, target_os="linux")
+    assert res_fail.suggested_result_code == "abnormal"
+    assert res_fail.extracted_metrics["error_type"] == "servfail"
+
+    assert parse_dns_lookup("", target_os="linux").suggested_result_code == "inconclusive"

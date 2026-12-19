@@ -277,7 +277,13 @@
   <div class="drawer-body">
     <div class="learning-sec">
       <h4>{{ t.sec_steps }}</h4>
-      {% if session.history %}
+      {% if localized_history %}
+      <ol class="small-list">
+        {% for h in localized_history %}
+          <li><strong>{{ h.step_id }}</strong> (<code>{{ h.result_code }}</code>) — {{ h.step_title }}</li>
+        {% endfor %}
+      </ol>
+      {% elif session.history %}
       <ol class="small-list">
         {% for h in session.history %}
           <li><strong>{{ h.step_id }}</strong> (<code>{{ h.result_code }}</code>) — {{ h.step_title }}</li>
@@ -290,7 +296,13 @@
 
     <div class="learning-sec">
       <h4>{{ t.ruled_out_title }}</h4>
-      {% if session.ruled_out_causes %}
+      {% if localized_ruled_out %}
+      <ul class="small-list">
+        {% for item in localized_ruled_out %}
+          <li>✅ {{ item }}</li>
+        {% endfor %}
+      </ul>
+      {% elif session.ruled_out_causes %}
       <ul class="small-list">
         {% for item in session.ruled_out_causes %}
           <li>✅ {{ item }}</li>

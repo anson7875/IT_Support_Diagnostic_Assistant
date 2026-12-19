@@ -566,6 +566,457 @@
           "description": "Official Apple documentation on interpreting CPU, Memory Pressure, Disk, and Console diagnostics on macOS."
         }
       ]
+    },
+    {
+      "workflow_id": "OS-002",
+      "workflow_name": "Unexpected Crash, BSOD & Kernel Panic Investigation (Cross-OS)",
+      "category": "os",
+      "supported_os": ["windows", "linux", "macos"],
+      "description": "Cross-OS post-crash diagnostic workflow for investigating Windows Blue Screen (BSOD), Linux Kernel Panic, and macOS Kernel Panic using system logs, recent changes, Safe Mode isolation, and system/storage integrity checks.",
+      "version": "1.0",
+      "initial_step_id": "OS-002-S1",
+      "safety_red_flags": [
+        {
+          "flag_id": "OS-CRASH-RF-01",
+          "label": "Crash accompanied by burning smell, extreme overheating, sparks, or clicking/grinding hard drive",
+          "warning_message": "SAFETY STOP: Potential electrical, thermal, or mechanical storage failure. Continuing reboots or diagnostics may worsen damage or cause permanent data loss.",
+          "escalation_instruction": "Power down the system safely, disconnect power if safe, and escalate immediately to hardware repair."
+        },
+        {
+          "flag_id": "OS-CRASH-RF-02",
+          "label": "Repeated crash loop on a machine holding critical unbacked-up data",
+          "warning_message": "DATA SAFETY STOP: Repeated failed boots and repair attempts risk worsening filesystem corruption on failing storage.",
+          "escalation_instruction": "Avoid destructive OS resets or repairs; escalate to L2 Support / Data Recovery to image or back up critical data first."
+        }
+      ],
+      "steps": [
+        {
+          "step_id": "OS-002-S1",
+          "title": "Inspect Crash Logs, Stop Codes, or Kernel Panic Reports",
+          "objective": "Extract the exact Stop Code (BSOD), kernel panic trace, or critical shutdown event ID to distinguish driver/kernel faults from sudden power loss.",
+          "instructions": [
+            "Open the OS crash log tool using the command or GUI path below.",
+            "Record the exact timestamp, Event ID / Stop Code (e.g., `CRITICAL_PROCESS_DIED`, `MEMORY_MANAGEMENT`, `Kernel Panic`), and any named driver/module (e.g., `.sys`, `.kext`, kernel module)."
+          ],
+          "os_variants": {
+            "windows": {
+              "instructions": [
+                "Open Event Viewer (`eventvwr.msc`) > Windows Logs > System, and filter for Critical/Error Event IDs `41` (Kernel-Power) and `1001` (BugCheck).",
+                "Or run the read-only `wevtutil` command below in Command Prompt / PowerShell."
+              ],
+              "command": "wevtutil qe System /q:\"*[System[(EventID=41 or EventID=1001)]]\" /c:5 /f:text",
+              "gui_path": "Event Viewer (eventvwr.msc) > Windows Logs > System",
+              "expected_output_hint": "Event ID 1001 lists a BugCheck Stop Code (e.g., 0x0000001A); Event ID 41 alone suggests abrupt power loss"
+            },
+            "linux": {
+              "instructions": [
+                "Open Terminal.",
+                "Inspect errors from the previous boot session using `journalctl -b -1`."
+              ],
+              "command": "journalctl -b -1 -p err..emerg --no-pager | tail -n 50",
+              "gui_path": "Logs (gnome-logs) > Previous Boot / Important",
+              "expected_output_hint": "Check for `Kernel panic`, `Oops`, `BUG:`, `Out of memory`, or GPU/storage driver faults"
+            },
+            "macos": {
+              "instructions": [
+                "Open Console.app > Crash Reports / System Reports, or list recent `.panic` / `.ips` diagnostic reports in Terminal."
+              ],
+              "command": "ls -lt /Library/Logs/DiagnosticReports/*.ips /Library/Logs/DiagnosticReports/*.panic 2>/dev/null | head -n 10",
+              "gui_path": "Applications > Utilities > Console > Crash Reports",
+              "expected_output_hint": "Look for recent `panic-full-*.ips` or `.panic` files naming the triggering kext/process"
+            }
+          },
+          "test_type": "system_information",
+          "command_risk_level": "read_only",
+          "parser_key": null,
+          "expected_results": "Crash logs reveal either a specific Stop Code / faulting driver, abrupt power-loss indicators, or generic/missing logs.",
+          "safety_requirements": [
+            "Read-only log inspection step. Do not delete crash dump files before escalating to L2 Support."
+          ],
+          "learning_content": {
+            "why_this_step": "An unexpected reboot or crash always leaves forensic clues unless power failed instantaneously. Reading logs before reinstalling or changing drivers preserves evidence and avoids blind guesswork.",
+            "technical_principle": "Operating systems write crash diagnostics when kernel mode faults occur: Windows BugCheck (Event ID 1001 / minidump), Linux systemd journal (`-b -1` previous boot), and macOS Panic Reports in DiagnosticReports.",
+            "limitations": "An abrupt power cut or failing PSU produces Event ID 41 (or no previous-boot panic log) without a stack trace, which alone does not prove whether hardware or firmware caused the cut."
+          },
+          "outcomes": [
+            {
+              "outcome_id": "driver_or_module_identified",
+              "label": "Log names a specific Stop Code, BSOD BugCheck, kernel panic, or faulting driver/module",
+              "result_code": "abnormal",
+              "rules_out": [
+                "Instantaneous wall-power loss with no kernel trap"
+              ],
+              "finding_hint": "Evidence-supported kernel/driver crash recorded in OS crash logs.",
+              "transition": {
+                "action": "next_step",
+                "next_step_id": "OS-002-S2",
+                "summary": "Crash details captured. Correlate against recent OS updates, drivers, or new peripherals."
+              }
+            },
+            {
+              "outcome_id": "power_loss_no_crash_dump",
+              "label": "Only unexpected power-loss / Event ID 41 appears with no BugCheck or panic log",
+              "result_code": "abnormal",
+              "rules_out": [],
+              "finding_hint": "Abrupt shutdown / power-loss event without a recorded kernel crash dump (suspect PSU, thermal trip, or storage drop).",
+              "transition": {
+                "action": "next_step",
+                "next_step_id": "OS-002-S4",
+                "summary": "No software crash dump found. Proceed to verify system/storage integrity and prepare hardware escalation if needed."
+              }
+            },
+            {
+              "outcome_id": "generic_or_no_crash_details",
+              "label": "Logs are generic, empty, or inconclusive about the faulting component",
+              "result_code": "abnormal",
+              "rules_out": [],
+              "finding_hint": "System crashed unexpectedly, but initial logs did not identify a specific faulting module.",
+              "transition": {
+                "action": "next_step",
+                "next_step_id": "OS-002-S2",
+                "summary": "Proceed to inspect recent OS updates, driver installations, and newly attached hardware."
+              }
+            }
+          ],
+          "result_transitions": {
+            "inconclusive": {
+              "action": "request_more_information",
+              "next_step_id": null,
+              "summary": "Record the exact Stop Code or approximate crash timestamp and check the system log again."
+            },
+            "not_performed": {
+              "action": "pause",
+              "next_step_id": null,
+              "summary": "Workflow paused pending OS crash log review."
+            },
+            "unable_to_perform": {
+              "action": "escalate",
+              "next_step_id": null,
+              "summary": "Unable to access system crash logs (e.g., OS fails to boot); escalate to L2 Support."
+            }
+          },
+          "reference_ids": ["REF-OS-MS-BSOD", "REF-OS-LINUX-MAN", "REF-OS-APPLE-PANIC"],
+          "max_visits": 2
+        },
+        {
+          "step_id": "OS-002-S2",
+          "title": "Review Recent OS Updates, Driver Changes & Peripherals",
+          "objective": "Determine whether crashes began immediately after a patch, kernel update, driver installation, or newly connected USB/PCIe device.",
+          "instructions": [
+            "Check recent OS updates, driver/kernel upgrades, or newly installed security/virtualization software.",
+            "Ask the user if any new dock, USB adapter, GPU driver, or RAM upgrade was added just before crashes started."
+          ],
+          "os_variants": {
+            "windows": {
+              "instructions": [
+                "Open Settings > Windows Update > Update history, or run the read-only update query below."
+              ],
+              "command": "wmic qfe list brief",
+              "gui_path": "Settings > Windows Update > Update history",
+              "expected_output_hint": "Check if any KB update or driver update date aligns with the first crash"
+            },
+            "linux": {
+              "instructions": [
+                "Open Terminal and inspect kernel/hardware errors in `dmesg`, and optionally review `/var/log/apt/history.log` or `dnf history`."
+              ],
+              "command": "dmesg --level=err,crit | tail -n 30",
+              "gui_path": "Software & Updates > History / System Logs",
+              "expected_output_hint": "Check for recent kernel/driver upgrade errors or I/O reset warnings"
+            },
+            "macos": {
+              "instructions": [
+                "Open Terminal and run `softwareupdate --history` to list recent macOS updates."
+              ],
+              "command": "softwareupdate --history",
+              "gui_path": "System Settings > General > Software Update",
+              "expected_output_hint": "Compare recent macOS update dates against the first panic report"
+            }
+          },
+          "test_type": "system_information",
+          "command_risk_level": "read_only",
+          "parser_key": null,
+          "expected_results": "Timeline of recent OS updates, driver changes, and peripheral additions is documented.",
+          "safety_requirements": [
+            "Read-only review step. Do not uninstall security patches blindly before confirming correlation and checking backups."
+          ],
+          "learning_content": {
+            "why_this_step": "The majority of sudden BSODs and Kernel Panics in healthy fleets correlate with a recent change: a buggy GPU/Wi-Fi driver, kernel update, or third-party kernel extension / antivirus filter.",
+            "technical_principle": "Kernel-mode drivers run with full OS privilege (Ring 0). A single null-pointer dereference or memory corruption inside a newly updated driver brings down the entire operating system.",
+            "limitations": "Correlation does not automatically prove causation — a hardware defect (e.g., failing RAM) can surface right after an OS update."
+          },
+          "outcomes": [
+            {
+              "outcome_id": "recent_update_or_driver_found",
+              "label": "Crashes began shortly after a recent OS update, driver change, or new peripheral/software",
+              "result_code": "abnormal",
+              "rules_out": [],
+              "finding_hint": "Temporal correlation found between crashes and a recent OS update, driver, or hardware peripheral change.",
+              "transition": {
+                "action": "next_step",
+                "next_step_id": "OS-002-S3",
+                "summary": "Suspect change identified. Isolate in Safe Mode / previous kernel and test rollback."
+              }
+            },
+            {
+              "outcome_id": "no_recent_changes",
+              "label": "No recent OS updates, driver changes, or new peripherals coincide with the crashes",
+              "result_code": "normal",
+              "rules_out": [
+                "Known recent OS patch or peripheral addition trigger"
+              ],
+              "finding_hint": "No recent software/driver change correlates with crashes; suspect OS corruption or hardware instability.",
+              "transition": {
+                "action": "next_step",
+                "next_step_id": "OS-002-S4",
+                "summary": "Proceed to check OS system file integrity, memory, and storage health."
+              }
+            }
+          ],
+          "result_transitions": {
+            "inconclusive": {
+              "action": "request_more_information",
+              "next_step_id": null,
+              "summary": "Confirm the date crashes began and whether any updates or peripherals were added."
+            },
+            "not_performed": {
+              "action": "pause",
+              "next_step_id": null,
+              "summary": "Workflow paused pending recent change history review."
+            },
+            "unable_to_perform": {
+              "action": "escalate",
+              "next_step_id": null,
+              "summary": "Unable to retrieve update history; escalate to L2 Support."
+            }
+          },
+          "reference_ids": ["REF-OS-MS-BSOD", "REF-OS-LINUX-MAN"],
+          "max_visits": 2
+        },
+        {
+          "step_id": "OS-002-S3",
+          "title": "Isolate in Safe Mode / Previous Kernel & Roll Back Suspect Change",
+          "objective": "Boot with minimal drivers (or the previous known-good kernel) and roll back the suspect driver/update to confirm stability.",
+          "instructions": [
+            "Ensure critical user data is backed up before making system configuration changes.",
+            "Boot into Safe Mode (Windows/macOS) or select the previous kernel (Linux GRUB).",
+            "Disconnect non-essential peripherals and roll back the suspect driver/update if crashes stop in Safe Mode."
+          ],
+          "os_variants": {
+            "windows": {
+              "instructions": [
+                "Hold `Shift` while clicking Restart > Troubleshoot > Advanced options > Startup Settings > Restart > press `4` (Safe Mode).",
+                "In Safe Mode, open Device Manager (`devmgmt.msc`) to roll back the suspect driver, or uninstall the suspect update in Settings."
+              ],
+              "command": "devmgmt.msc",
+              "gui_path": "Shift + Restart > Troubleshoot > Advanced options > Startup Settings > Safe Mode",
+              "expected_output_hint": "System boots cleanly and remains stable in Safe Mode without BSOD"
+            },
+            "linux": {
+              "instructions": [
+                "Reboot and open the GRUB menu (hold `Shift` or press `Esc`), then choose `Advanced options` and boot the previous kernel version.",
+                "Inspect recent package changes using `apt` or `dnf` history."
+              ],
+              "command": "uname -r && ls -lt /boot/vmlinuz-*",
+              "gui_path": "GRUB Boot Menu > Advanced options > Previous Linux kernel",
+              "expected_output_hint": "System runs stably on the previous kernel without kernel panic"
+            },
+            "macos": {
+              "instructions": [
+                "Apple Silicon: Shut down, hold the Power button until Loading Startup Options, select the startup disk, hold `Shift`, and click Continue in Safe Mode.",
+                "Intel Mac: Shut down, press Power, and hold `Shift` until the login window appears."
+              ],
+              "command": "nvram boot-args",
+              "gui_path": "Apple Silicon: Hold Power > Options > Shift + Continue in Safe Mode",
+              "expected_output_hint": "Login screen displays 'Safe Boot'; third-party login items and extensions are disabled"
+            }
+          },
+          "test_type": "user_confirmation",
+          "command_risk_level": "system_change",
+          "parser_key": null,
+          "expected_results": "Crashes cease in Safe Mode / previous kernel and remain resolved after rolling back the suspect driver or update.",
+          "safety_requirements": [
+            "Back up important files before rolling back OS updates, kernel packages, or drivers.",
+            "Do NOT modify BIOS/UEFI firmware during driver isolation unless explicitly approved by L2 Support."
+          ],
+          "learning_content": {
+            "why_this_step": "Safe Mode loads only essential OS drivers and disables third-party startup agents. It provides a clean binary test: if crashes stop in Safe Mode, the cause is almost certainly a third-party driver, extension, or software conflict.",
+            "technical_principle": "Kernel isolation strips non-critical Ring-0 extensions (`kext` on macOS, third-party `.sys` on Windows, newer kernel builds on Linux) from the boot path.",
+            "limitations": "Some hardware defects (especially GPU load faults or intermittent RAM bit flips) may not reproduce under light Safe Mode load."
+          },
+          "outcomes": [
+            {
+              "outcome_id": "stable_after_rollback",
+              "label": "System is stable in Safe Mode and remains crash-free after rolling back the suspect driver/update",
+              "result_code": "normal",
+              "rules_out": [
+                "Severe core OS corruption",
+                "Immediate motherboard/PSU failure"
+              ],
+              "finding_hint": "Evidence-supported suspect driver/update or third-party extension triggered crashes; stabilized after rollback.",
+              "transition": {
+                "action": "complete",
+                "next_step_id": null,
+                "summary": "System stabilized after Safe Mode isolation and rollback. Monitor for recurrence and document the blocked/rolled-back version."
+              }
+            },
+            {
+              "outcome_id": "crashes_persist_in_safe_mode",
+              "label": "Crashes continue even in Safe Mode / previous kernel or after removing non-essential peripherals",
+              "result_code": "abnormal",
+              "rules_out": [
+                "Simple third-party startup app or user-space conflict"
+              ],
+              "finding_hint": "Crashes persist even under minimal drivers (Safe Mode / previous kernel); suspect core OS corruption or hardware fault.",
+              "transition": {
+                "action": "next_step",
+                "next_step_id": "OS-002-S4",
+                "summary": "Proceed to verify OS system file integrity, RAM, and storage health."
+              }
+            }
+          ],
+          "result_transitions": {
+            "inconclusive": {
+              "action": "request_more_information",
+              "next_step_id": null,
+              "summary": "Confirm whether the system was able to enter Safe Mode / previous kernel and observe stability."
+            },
+            "not_performed": {
+              "action": "pause",
+              "next_step_id": null,
+              "summary": "Workflow paused pending backup confirmation and Safe Mode isolation."
+            },
+            "unable_to_perform": {
+              "action": "escalate",
+              "next_step_id": null,
+              "summary": "Unable to enter Safe Mode or roll back change; escalate to L2 Support."
+            }
+          },
+          "reference_ids": ["REF-OS-MS-BSOD", "REF-OS-APPLE-PANIC"],
+          "max_visits": 2
+        },
+        {
+          "step_id": "OS-002-S4",
+          "title": "Verify OS System Files, Memory, and Storage Health",
+          "objective": "Rule out corrupted protected OS files, failing RAM modules, or degraded SSD/HDD health before escalating for hardware repair or OS re-imaging.",
+          "instructions": [
+            "Confirm critical user data is backed up before running any repair utilities.",
+            "Run the OS integrity / storage health verification command for your platform.",
+            "Schedule built-in memory/hardware diagnostics (Windows Memory Diagnostic / Memtest86+ / Apple Diagnostics) if crashes involve memory errors."
+          ],
+          "os_variants": {
+            "windows": {
+              "instructions": [
+                "Open Command Prompt as Administrator and run `sfc /scannow` to verify and repair protected system files.",
+                "To test RAM separately, run `mdsched.exe` (requires reboot)."
+              ],
+              "command": "sfc /scannow",
+              "gui_path": "Start > Windows Memory Diagnostic (mdsched.exe)",
+              "expected_output_hint": "Reports either 'no integrity violations' or 'successfully repaired' corrupted files"
+            },
+            "linux": {
+              "instructions": [
+                "Open Terminal and inspect block devices and SMART health (replace `/dev/sda` with your NVMe/SATA device such as `/dev/nvme0n1` if applicable)."
+              ],
+              "command": "lsblk -o NAME,MODEL,SIZE,FSTYPE && sudo smartctl -H /dev/sda",
+              "gui_path": "Disks (gnome-disks) > Drive Menu > SMART Data & Self-Tests",
+              "expected_output_hint": "SMART overall-health self-assessment test result: PASSED"
+            },
+            "macos": {
+              "instructions": [
+                "Open Terminal and verify the startup volume filesystem (read-only verify first), or run Apple Diagnostics at startup for hardware faults."
+              ],
+              "command": "diskutil verifyVolume /",
+              "gui_path": "Disk Utility > First Aid (or hold D / Power at startup for Apple Diagnostics)",
+              "expected_output_hint": "The volume / appears to be OK"
+            }
+          },
+          "test_type": "command_execution",
+          "command_risk_level": "system_change",
+          "parser_key": null,
+          "expected_results": "OS system files pass integrity checks (or are repaired cleanly), and RAM/storage health checks report no errors.",
+          "safety_requirements": [
+            "Ensure critical files are backed up BEFORE running file-repair commands (`sfc /scannow`, Disk Utility First Aid, or `fsck`).",
+            "Do NOT format drives, reset the OS, or run destructive BIOS/firmware updates without explicit user/L2 backup confirmation."
+          ],
+          "learning_content": {
+            "why_this_step": "Persistent crashes that survive Safe Mode (or abrupt Event ID 41 events) are frequently caused by corrupted OS binaries, failing RAM, or bad SSD/HDD sectors.",
+            "technical_principle": "SFC compares protected Windows files against the component store; SMART monitors drive firmware error counters (reallocated sectors, pending sectors, media errors); `diskutil verifyVolume` checks APFS metadata consistency.",
+            "limitations": "A single passing SMART or SFC scan does not guarantee zero intermittent hardware faults (such as PSU ripple, VRM overheating, or borderline RAM under thermal load)."
+          },
+          "outcomes": [
+            {
+              "outcome_id": "integrity_repaired_stable",
+              "label": "Corrupted OS files were found and repaired cleanly; system now appears stable",
+              "result_code": "normal",
+              "rules_out": [
+                "Immediate unrecoverable storage failure"
+              ],
+              "finding_hint": "OS system file corruption detected and repaired; monitor system stability over the next few days.",
+              "transition": {
+                "action": "complete",
+                "next_step_id": null,
+                "summary": "System file integrity repaired. Advise user to maintain backups and monitor for recurring crashes."
+              }
+            },
+            {
+              "outcome_id": "hardware_or_persistent_crash",
+              "label": "Storage/RAM errors reported, SFC repair failed, or crashes continue despite clean checks",
+              "result_code": "abnormal",
+              "rules_out": [
+                "Simple repairable OS file corruption"
+              ],
+              "finding_hint": "Evidence-supported persistent crash or storage/memory fault requiring L2 hardware diagnostics or controlled OS re-imaging.",
+              "transition": {
+                "action": "escalate",
+                "next_step_id": null,
+                "summary": "Escalate to L2 Hardware / OS Team with collected Stop Codes, crash dump paths, and integrity/SMART results."
+              }
+            }
+          ],
+          "result_transitions": {
+            "inconclusive": {
+              "action": "request_more_information",
+              "next_step_id": null,
+              "summary": "Record the exact output of the integrity or SMART check before proceeding."
+            },
+            "not_performed": {
+              "action": "pause",
+              "next_step_id": null,
+              "summary": "Workflow paused pending backup confirmation and integrity checks."
+            },
+            "unable_to_perform": {
+              "action": "escalate",
+              "next_step_id": null,
+              "summary": "Unable to run integrity/SMART checks; escalate to L2 Support."
+            }
+          },
+          "reference_ids": ["REF-OS-MS-BSOD", "REF-OS-LINUX-MAN", "REF-OS-APPLE-PANIC"],
+          "max_visits": 2
+        }
+      ],
+      "references": [
+        {
+          "reference_id": "REF-OS-MS-BSOD",
+          "title": "Troubleshoot Blue Screen Errors (Stop Codes) & SFC",
+          "publisher": "Microsoft Support / Learn",
+          "url": "https://learn.microsoft.com/en-us/troubleshoot/windows-client/performance/stop-error-or-blue-screen-error-troubleshooting",
+          "description": "Official Microsoft guide for diagnosing Windows BugCheck / Event ID 41 & 1001 events, Safe Mode, and System File Checker."
+        },
+        {
+          "reference_id": "REF-OS-LINUX-MAN",
+          "title": "Linux journalctl, dmesg & systemd Boot Log Reference",
+          "publisher": "freedesktop.org",
+          "url": "https://www.freedesktop.org/software/systemd/man/journalctl.html",
+          "description": "Documentation for inspecting previous-boot errors and kernel panic diagnostics on Linux."
+        },
+        {
+          "reference_id": "REF-OS-APPLE-PANIC",
+          "title": "If your Mac restarted because of a problem (Kernel Panic)",
+          "publisher": "Apple Support",
+          "url": "https://support.apple.com/en-us/102382",
+          "description": "Official Apple guidance on kernel panic reports, Safe Mode isolation, and Apple Diagnostics."
+        }
+      ]
     }
   ]
 }

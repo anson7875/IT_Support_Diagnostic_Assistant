@@ -27,17 +27,17 @@ def test_load_all_flagship_workflows() -> None:
     kb = _load_real_kb()
     workflows = kb.list_workflows()
     workflow_ids = {wf["workflow_id"] for wf in workflows}
-    assert workflow_ids == {"HW-001", "NET-001", "OS-001"}
+    assert workflow_ids == {"HW-001", "NET-001", "NET-002", "OS-001", "OS-002"}
 
 
 def test_filter_workflows_by_category_and_os() -> None:
     kb = _load_real_kb()
-    assert len(kb.list_workflows(category="network")) == 1
+    assert len(kb.list_workflows(category="network")) == 2
     assert len(kb.list_workflows(category="hardware")) == 1
-    assert len(kb.list_workflows(category="os")) == 1
-    # All 3 flagship workflows support windows, linux, and macos (HW-001 uses "all")
+    assert len(kb.list_workflows(category="os")) == 2
+    # All 5 workflows support windows, linux, and macos (HW-001 uses "all")
     for os_name in ("windows", "linux", "macos"):
-        assert len(kb.list_workflows(target_os=os_name)) == 3
+        assert len(kb.list_workflows(target_os=os_name)) == 5
 
 
 def test_resolve_step_for_cross_os_variants() -> None:
@@ -160,3 +160,39 @@ def test_rejects_category_mismatch() -> None:
     payload = {"schema_version": "1.0", "category": "hardware", "workflows": [wf]}
     with pytest.raises(KnowledgeBaseValidationError, match="does not match file category"):
         validate_workflow_file(payload)
+
+
+def test_learning_catalog_and_zh_localization_helpers() -> None:
+    kb = _load_real_kb()
+
+    all_entries = kb.get_learning_catalog(lang="en")
+    assert len(all_entries) >= 20  # 6 + 4 + 5 + 5 + 4 = 24 steps across 5 workflows
+
+    net_entries = kb.get_learning_catalog(category="network", lang="en")
+    assert all(e["category"] == "network" for e in net_entries)
+
+    dig_entries = kb.get_learning_catalog(query="dig @1.1.1.1", lang="zh")
+    assert len(dig_entries) == 1
+    assert dig_entries[0]["step_id"] == "NET-002-S2"
+    assert "公用 DNS" in dig_entries[0]["title"]
+
+    # Cross-OS resolution for new workflows
+    win_dns = kb.resolve_step_for_os("NET-002", "NET-002-S1", "windows")
+    lin_dns = kb.resolve_step_for_os("NET-002", "NET-002-S1", "linux")
+    assert win_dns["active_command"] == "nslookup example.com"
+    assert lin_dns["active_command"] == "dig example.com"
+    assert win_dns["parser_key"] == "dns_lookup"
+
+    mac_crash = kb.resolve_step_for_os("OS-002", "OS-002-S1", "macos", lang="zh")
+    assert "DiagnosticReports" in mac_crash["active_command"]
+    assert "當機日誌" in mac_crash["title"]
+
+    # Localization helpers
+    assert "飛航模式已開啟" == kb.localize_ruled_out_cause("NET-001", "Airplane Mode enabled", lang="zh")
+    assert "Airplane Mode enabled" == kb.localize_ruled_out_cause("NET-001", "Airplane Mode enabled", lang="en")
+    assert "DNS 解析" in kb.localize_finding(
+        "NET-001",
+        "NET-001-S5",
+        "Evidence-supported DNS resolution failure: external IP 8.8.8.8 is reachable, but DNS queries fail.",
+        lang="zh",
+    )

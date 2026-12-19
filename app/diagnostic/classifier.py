@@ -7,6 +7,7 @@ workflow without forcing guesses on ambiguous or unsupported incidents.
 
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -20,6 +21,33 @@ CATEGORY_TO_DEFAULT_WORKFLOW: dict[str, str] = {
     "os": "OS-001",
     "network": "NET-001",
 }
+
+_CRASH_SIGNAL_RE = re.compile(
+    r"\bbsod\b|\bblue\s+screen\b|\bkernel\s+panic\b|\bstop\s+code\b|"
+    r"\bbugcheck\b|\bcrash(?:ing|ed)?\b|\bunexpected\s+reboot\b|"
+    r"藍屏|當機|死機|無故重開機|自動重啟",
+    re.IGNORECASE,
+)
+
+
+def _select_workflow_id(category: str, extracted: ExtractedIncidentInfo) -> str:
+    """Choose the best-matching flagship workflow within the classified category."""
+    if category == "network":
+        net_hits = set(extracted.matched_keywords.get("network", []))
+        has_apipa = "apipa" in net_hits
+        has_dns_code = any(c.startswith("DNS_PROBE") for c in extracted.error_codes)
+        if (("dns" in net_hits or "dns error" in net_hits or has_dns_code) and not has_apipa):
+            return "NET-002"
+        return "NET-001"
+
+    if category == "os":
+        os_hits = set(extracted.matched_keywords.get("os", []))
+        has_crash_text = bool(_CRASH_SIGNAL_RE.search(extracted.raw_description))
+        if has_crash_text or "bsod" in os_hits:
+            return "OS-002"
+        return "OS-001"
+
+    return CATEGORY_TO_DEFAULT_WORKFLOW[category]
 
 
 @dataclass(frozen=True)
@@ -102,7 +130,7 @@ def classify_incident(
     if top_category in {"os", "network"} and not effective_os:
         missing_info.append("target_os")
 
-    workflow_id = CATEGORY_TO_DEFAULT_WORKFLOW[top_category]
+    workflow_id = _select_workflow_id(top_category, extracted)
     matched_list = ", ".join(extracted.matched_keywords[top_category])
 
     return ClassificationResult(

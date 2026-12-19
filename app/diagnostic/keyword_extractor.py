@@ -19,6 +19,7 @@ CATEGORY_PATTERNS: dict[str, list[tuple[str, str]]] = {
         ("ethernet", r"\bethernet\b"),
         ("network", r"\bnetwork(?:ing)?\b"),
         ("dns", r"\bdns\b"),
+        ("dns error", r"\bnxdomain\b|\bservfail\b|dns_probe|\bnslookup\b|\bdig\b|無法解析|網域無法解析|特定網站"),
         ("dhcp", r"\bdhcp\b"),
         ("apipa", r"\bapipa\b|169\.254\.\d{1,3}\.\d{1,3}"),
         ("ip address", r"\bip\s*(?:address|config)?\b"),
@@ -75,7 +76,7 @@ SAFETY_PATTERNS: list[tuple[str, str]] = [
 ]
 
 ERROR_CODE_PATTERN = re.compile(
-    r"\b(?:0x[0-9A-Fa-f]{4,8}|ERR_[A-Z0-9_]+|STOP\s+CODE[:\s]+[A-Z0-9_]+|169\.254\.\d{1,3}\.\d{1,3})\b"
+    r"\b(?:0x[0-9A-Fa-f]{4,8}|ERR_[A-Z0-9_]+|STOP\s+CODE[:\s]+[A-Z0-9_]+|DNS_PROBE_FINISHED_[A-Z0-9_]+|169\.254\.\d{1,3}\.\d{1,3})\b"
 )
 
 

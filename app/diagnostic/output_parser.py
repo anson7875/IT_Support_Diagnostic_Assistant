@@ -333,6 +333,168 @@ def parse_ping(raw_output: str, target_os: str = "windows") -> ParsedCommandResu
     )
 
 
+def parse_dns_lookup(
+    raw_output: str, target_os: str = "windows"
+) -> ParsedCommandResult:
+    """Parse ``nslookup`` (EN / Traditional Chinese Windows) or ``dig`` output.
+
+    Extracts DNS server address, resolved IP addresses (excluding the resolver
+    header address), and normalized error types (NXDOMAIN, SERVFAIL, REFUSED,
+    or timeout).
+    """
+    os_key = target_os.lower()
+    text = (raw_output or "").strip()
+    if not text:
+        return ParsedCommandResult(
+            parser_key="dns_lookup",
+            target_os=os_key,
+            suggested_result_code="inconclusive",
+            suggested_outcome_id=None,
+            extracted_metrics={},
+            summary="No DNS lookup output provided to parse.",
+        )
+
+    # Extract DNS server IP from nslookup header ("Server: ...\nAddress: 192.168.1.1[#53]")
+    # or dig SERVER line (";; SERVER: 192.168.1.1#53(...)").
+    dns_server: str | None = None
+    ns_srv_match = re.search(
+        rf"(?:Server|伺服器)\s*[:：][^\n]*\r?\n\s*(?:Address|位址)\s*[:：]\s*({IPV4_PATTERN})(?:#\d+)?",
+        text,
+        re.IGNORECASE,
+    )
+    if ns_srv_match and _is_valid_ipv4(ns_srv_match.group(1)):
+        dns_server = ns_srv_match.group(1)
+    else:
+        dig_srv_match = re.search(
+            rf";;\s*SERVER:\s*({IPV4_PATTERN})(?:#\d+)?",
+            text,
+            re.IGNORECASE,
+        )
+        if dig_srv_match and _is_valid_ipv4(dig_srv_match.group(1)):
+            dns_server = dig_srv_match.group(1)
+
+    # Detect explicit DNS failure types deterministically
+    error_type: str | None = None
+    if re.search(
+        r"NXDOMAIN|Non-existent domain|can't find|找不到|不存在的網域",
+        text,
+        re.IGNORECASE,
+    ):
+        error_type = "nxdomain"
+    elif re.search(r"SERVFAIL|server failed|伺服器失敗", text, re.IGNORECASE):
+        error_type = "servfail"
+    elif re.search(r"status:\s*REFUSED|\bREFUSED\b|Query refused", text, re.IGNORECASE):
+        error_type = "refused"
+    elif re.search(
+        r"timed out|要求逾時|no servers could be reached|No response from server|connection timed out",
+        text,
+        re.IGNORECASE,
+    ):
+        error_type = "timeout"
+
+    resolved_ips: list[str] = []
+
+    def _add_ip(candidate: str) -> None:
+        ip = candidate.strip()
+        if not ip or ip in resolved_ips:
+            return
+        if _is_valid_ipv4(ip):
+            resolved_ips.append(ip)
+        elif ":" in ip and re.fullmatch(r"[0-9a-fA-F:]+", ip):
+            resolved_ips.append(ip)
+
+    # 1. Full `dig` ANSWER SECTION
+    answer_match = re.search(
+        r";;\s*ANSWER SECTION:\s*\r?\n(.*?)(?:\r?\n\s*\r?\n|;;|$)",
+        text,
+        re.IGNORECASE | re.DOTALL,
+    )
+    if answer_match:
+        for line in answer_match.group(1).splitlines():
+            rec_match = re.search(r"\bIN\s+(?:A|AAAA)\s+([^\s;]+)", line, re.IGNORECASE)
+            if rec_match:
+                _add_ip(rec_match.group(1))
+    else:
+        # 2. `nslookup` (EN & ZH-Hant): slice strictly AFTER "Name:" / "名稱:" or answer header
+        ns_body_match = re.search(
+            r"(?:^|\r?\n)\s*(?:Name|名稱)\s*[:：].*",
+            text,
+            re.IGNORECASE | re.DOTALL,
+        )
+        if not ns_body_match:
+            ns_body_match = re.search(
+                r"(?:Non-authoritative answer|未經授權的回答)\s*[:：].*",
+                text,
+                re.IGNORECASE | re.DOTALL,
+            )
+        if ns_body_match:
+            answer_text = ns_body_match.group(0)
+            for addr_match in re.finditer(
+                r"(?:Addresses|Address|位址)\s*[:：]\s*([^\r\n]+)",
+                answer_text,
+                re.IGNORECASE,
+            ):
+                _add_ip(addr_match.group(1))
+            # Handle indented continuation IPs under "Addresses:"
+            for line in answer_text.splitlines():
+                stripped = line.strip()
+                if _is_valid_ipv4(stripped) or (
+                    ":" in stripped
+                    and not stripped.lower().startswith(("name:", "address:", "addresses:", "名稱:", "位址:"))
+                    and re.fullmatch(r"[0-9a-fA-F:]+", stripped)
+                ):
+                    _add_ip(stripped)
+        elif not re.search(
+            r"(?:Server|伺服器)\s*[:：]|;;\s*(?:Got answer|QUESTION SECTION|HEADER)",
+            text,
+            re.IGNORECASE,
+        ):
+            # 3. `dig +short` style bare IP lines
+            for line in text.splitlines():
+                stripped = line.strip()
+                if _is_valid_ipv4(stripped) or (
+                    ":" in stripped and re.fullmatch(r"[0-9a-fA-F:]+", stripped)
+                ):
+                    _add_ip(stripped)
+
+    metrics: dict[str, Any] = {
+        "dns_server": dns_server,
+        "resolved_ips": resolved_ips,
+        "error_type": error_type,
+    }
+
+    if error_type and not resolved_ips:
+        srv_note = f" (server: {dns_server})" if dns_server else ""
+        return ParsedCommandResult(
+            parser_key="dns_lookup",
+            target_os=os_key,
+            suggested_result_code="abnormal",
+            suggested_outcome_id=None,
+            extracted_metrics=metrics,
+            summary=f"DNS lookup failed ({error_type.upper()}){srv_note}; no IP address resolved.",
+        )
+
+    if resolved_ips:
+        srv_note = f" via {dns_server}" if dns_server else ""
+        return ParsedCommandResult(
+            parser_key="dns_lookup",
+            target_os=os_key,
+            suggested_result_code="normal",
+            suggested_outcome_id=None,
+            extracted_metrics=metrics,
+            summary=f"DNS resolved successfully{srv_note}: {', '.join(resolved_ips)}.",
+        )
+
+    return ParsedCommandResult(
+        parser_key="dns_lookup",
+        target_os=os_key,
+        suggested_result_code="inconclusive",
+        suggested_outcome_id=None,
+        extracted_metrics=metrics,
+        summary="Could not reliably determine DNS resolution result from the pasted output.",
+    )
+
+
 def parse_command_output(
     parser_key: str, raw_output: str, target_os: str = "windows"
 ) -> ParsedCommandResult:
@@ -341,4 +503,6 @@ def parse_command_output(
         return parse_ip_config(raw_output, target_os=target_os)
     if parser_key == "ping":
         return parse_ping(raw_output, target_os=target_os)
+    if parser_key == "dns_lookup":
+        return parse_dns_lookup(raw_output, target_os=target_os)
     raise ValueError(f"Unsupported parser_key '{parser_key}'.")

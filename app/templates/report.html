@@ -16,6 +16,10 @@
       </div>
     </div>
     <div class="report-actions">
+      <div class="lang-toggle-group" role="group" aria-label="{{ t.report_lang_label }}">
+        <a class="btn btn-sm {% if report_lang == 'zh' %}btn-secondary{% else %}btn-outline{% endif %}" href="{{ url_for('main.view_report', incident_id=inc.incident_id, report_lang='zh') }}">{{ t.report_lang_zh }}</a>
+        <a class="btn btn-sm {% if report_lang == 'en' %}btn-secondary{% else %}btn-outline{% endif %}" href="{{ url_for('main.view_report', incident_id=inc.incident_id, report_lang='en') }}">{{ t.report_lang_en }}</a>
+      </div>
       {% if sess and sess.status == 'paused' %}
       <form method="post" action="{{ url_for('main.resume_session', session_id=sess.session_id) }}" class="inline-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -23,8 +27,8 @@
       </form>
       {% endif %}
       <button type="button" class="btn btn-primary copy-btn" data-copy-target="markdown-box" data-copied-label="{{ t.copied }}">📋 {{ t.btn_copy_md }}</button>
-      <a class="btn btn-outline" href="{{ url_for('main.download_markdown_report', incident_id=inc.incident_id) }}">⬇ {{ t.btn_download_md }}</a>
-      <a class="btn btn-outline" target="_blank" href="{{ url_for('main.view_printable_report', incident_id=inc.incident_id) }}">🖨 {{ t.btn_print_html }}</a>
+      <a class="btn btn-outline" href="{{ url_for('main.download_markdown_report', incident_id=inc.incident_id, report_lang=report_lang) }}">⬇ {{ t.btn_download_md }}</a>
+      <a class="btn btn-outline" target="_blank" href="{{ url_for('main.view_printable_report', incident_id=inc.incident_id, report_lang=report_lang) }}">🖨 {{ t.btn_print_html }}</a>
     </div>
   </div>
 
@@ -82,7 +86,7 @@
       {% endif %}
 
       <h3>{{ t.sec_findings }}</h3>
-      <p class="info-box small"><strong>Root Cause Status:</strong> {{ report.root_cause_status }}</p>
+      <p class="info-box small"><strong>{{ '根因狀態：' if report_lang == 'zh' else 'Root Cause Status:' }}</strong> {{ report.root_cause_status }}</p>
       {% if report.findings %}
       <ul>
         {% for f in report.findings %}

@@ -40,7 +40,7 @@ VALID_TRANSITION_ACTIONS = frozenset(
 REQUIRED_FALLBACK_RESULTS = frozenset(
     {"inconclusive", "not_performed", "unable_to_perform"}
 )
-VALID_PARSER_KEYS = frozenset({"ip_config", "ping", None})
+VALID_PARSER_KEYS = frozenset({"ip_config", "ping", "dns_lookup", None})
 
 
 class KnowledgeBaseValidationError(ValueError):
@@ -599,3 +599,139 @@ class KnowledgeBase:
         step = self.get_step(workflow_id, step_id)
         ref_map = {ref["reference_id"]: ref for ref in wf.get("references", [])}
         return [ref_map[rid] for rid in step.get("reference_ids", []) if rid in ref_map]
+
+    def get_learning_catalog(
+        self,
+        category: str | None = None,
+        query: str | None = None,
+        lang: str = "en",
+    ) -> list[dict[str, Any]]:
+        """Build a searchable Cross-OS learning catalog from all loaded workflows."""
+        clean_cat = (category or "").strip().lower() or None
+        if clean_cat not in SUPPORTED_CATEGORIES:
+            clean_cat = None
+        clean_query = (query or "").strip().lower()
+
+        entries: list[dict[str, Any]] = []
+        for wf in self.list_workflows(category=clean_cat, lang=lang):
+            wid = wf["workflow_id"]
+            for raw_step in self._workflows[wid]["steps"]:
+                step = self.resolve_step_for_os(wid, raw_step["step_id"], "windows", lang=lang)
+                entry = {
+                    "workflow_id": wid,
+                    "workflow_name": wf["workflow_name"],
+                    "category": wf["category"],
+                    "supported_os": list(wf["supported_os"]),
+                    "step_id": step["step_id"],
+                    "title": step["title"],
+                    "objective": step["objective"],
+                    "command_risk_level": step["command_risk_level"],
+                    "parser_key": step.get("parser_key"),
+                    "os_variants": step.get("os_variants") or {},
+                    "learning_content": step["learning_content"],
+                    "safety_requirements": step.get("safety_requirements", []),
+                    "references": self.get_references_for_step(wid, step["step_id"]),
+                }
+                if clean_query:
+                    haystack_parts = [
+                        wid,
+                        wf["workflow_name"],
+                        entry["step_id"],
+                        entry["title"],
+                        entry["objective"],
+                        entry["learning_content"].get("why_this_step", ""),
+                        entry["learning_content"].get("technical_principle", ""),
+                        entry["learning_content"].get("limitations", ""),
+                    ]
+                    for v in entry["os_variants"].values():
+                        haystack_parts.append(v.get("command") or "")
+                        haystack_parts.append(v.get("gui_path") or "")
+                    if clean_query not in " ".join(haystack_parts).lower():
+                        continue
+                entries.append(entry)
+        return entries
+
+    def get_localized_step_title(
+        self, workflow_id: str, step_id: str, lang: str = "en"
+    ) -> str:
+        """Return localized step title for ``lang``, falling back to English."""
+        if lang != "en":
+            tr_title = (
+                self._translations.get(lang, {})
+                .get(workflow_id, {})
+                .get("steps", {})
+                .get(step_id, {})
+                .get("title")
+            )
+            if tr_title:
+                return tr_title
+        try:
+            return self.get_step(workflow_id, step_id)["title"]
+        except KeyError:
+            return step_id
+
+    def localize_ruled_out_cause(
+        self, workflow_id: str, cause_en: str, lang: str = "en"
+    ) -> str:
+        """Translate a recorded English ``rules_out`` item using the ``lang`` overlay."""
+        if lang == "en" or not cause_en:
+            return cause_en
+        wf = self._workflows.get(workflow_id)
+        wf_tr = self._translations.get(lang, {}).get(workflow_id, {}).get("steps", {})
+        if not wf or not wf_tr:
+            return cause_en
+        for step in wf["steps"]:
+            step_tr_outcomes = wf_tr.get(step["step_id"], {}).get("outcomes", {})
+            for outcome in step.get("outcomes", []):
+                ro_en = outcome.get("rules_out") or []
+                if cause_en in ro_en:
+                    idx = ro_en.index(cause_en)
+                    ro_tr = step_tr_outcomes.get(outcome["outcome_id"], {}).get("rules_out")
+                    if isinstance(ro_tr, list) and idx < len(ro_tr) and ro_tr[idx]:
+                        return ro_tr[idx]
+        return cause_en
+
+    def localize_finding(
+        self, workflow_id: str, step_id: str, desc_en: str, lang: str = "en"
+    ) -> str:
+        """Translate a recorded English ``finding_hint`` using the ``lang`` overlay."""
+        if lang == "en" or not desc_en:
+            return desc_en
+        try:
+            step = self.get_step(workflow_id, step_id)
+        except KeyError:
+            return desc_en
+        step_tr_outcomes = (
+            self._translations.get(lang, {})
+            .get(workflow_id, {})
+            .get("steps", {})
+            .get(step_id, {})
+            .get("outcomes", {})
+        )
+        for outcome in step.get("outcomes", []):
+            if outcome.get("finding_hint") == desc_en:
+                tr_hint = step_tr_outcomes.get(outcome["outcome_id"], {}).get("finding_hint")
+                if tr_hint:
+                    return tr_hint
+        return desc_en
+
+    def localize_safety_alert(
+        self, workflow_id: str, alert: dict[str, Any] | None, lang: str = "en"
+    ) -> dict[str, Any] | None:
+        """Return a localized copy of a safety alert dictionary when available."""
+        if not alert or lang == "en":
+            return alert
+        flag_id = alert.get("flag_id")
+        if not flag_id:
+            return alert
+        rf_tr = (
+            self._translations.get(lang, {})
+            .get(workflow_id, {})
+            .get("safety_red_flags", {})
+            .get(flag_id)
+        )
+        if not rf_tr:
+            return alert
+        localized = dict(alert)
+        localized.update(rf_tr)
+        return localized

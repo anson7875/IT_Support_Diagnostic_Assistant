@@ -544,12 +544,8 @@ where appropriate, with clear explanations.
 
 ## 16. Current Project Status
 
-Phases 0 through 6 (design docs, JSON Knowledge Base schema & 3 flagship cross-OS workflows, deterministic Diagnostic Engine, EN/ZH-Hant Output Parser, SQLite persistence, bilingual Flask web workbench, L1→L2 handoff reports, and floating Learning Notes) are completed.
+Phases 0 through 7 core milestones are implemented and verified (66 passing automated tests across 5 Cross-OS workflows):
 
-Current phase:
-Phase 7 — Quality Assurance, Security Hardening, CI/CD, and Deployment Preparation (branch `feat/polish-security-ci`), including:
-
-- UX polish: resume paused sessions, undo last step (locked on finalized/safety-stopped sessions), friendly flash validation, incident search/filter/delete, Traditional Chinese Windows `ipconfig`/`ping` parsing, localized quick demo buttons.
-- Security hardening: zero-dependency CSRF protection, safe DOM rendering in `app.js`, environment-controlled `SECRET_KEY` and `FLASK_DEBUG`.
-- CI/CD & Live Demo readiness: GitHub Actions workflow (`.github/workflows/ci.yml`), `render.yaml`, `gunicorn`, and idempotent `DEMO_SEED=1` demo seeding (`app/services/seed_service.py`).
-- Next planned milestone (Branch 2): independent Cross-OS Learning Hub (`/learn`), `NET-002` + `dns_lookup` parser, `OS-002` (BSOD/Kernel Panic), and bilingual report language toggle.
+- **Branch 1 (`feat/polish-security-ci`)**: resume paused sessions, undo last step (audit-locked on finalized/safety-stopped sessions), friendly flash validation, incident search/filter/delete, Traditional Chinese Windows `ipconfig`/`ping` parsing, CSRF protection, safe DOM rendering, GitHub Actions CI (`.github/workflows/ci.yml`), `render.yaml`, `gunicorn`, and idempotent `DEMO_SEED=1` demo seeding.
+- **Branch 2 (`feat/learning-hub-and-workflows`)**: `dns_lookup` deterministic parser (`nslookup` EN/ZH-Hant & `dig`), 2 new Cross-OS workflows (`NET-002` DNS resolution & `OS-002` BSOD/Kernel Panic) with full Traditional Chinese overlay, standalone Cross-OS Learning Hub (`/learn`), localized Progress drawer, and bilingual ZH/EN report toggle across web, Markdown, and printable HTML exports.
+- Next optional enhancements: `HW-002` (Storage Health / Overheating), additional resource parsers (`df -h`, `free -h`), and practice quiz mode.

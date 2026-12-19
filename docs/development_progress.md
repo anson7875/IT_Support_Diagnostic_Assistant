@@ -23,13 +23,13 @@ The project is currently in **Phase 7 — Quality Assurance, Security Hardening,
 | System Architecture | Completed (synced with implemented modules) |
 | Knowledge Base Design | Completed |
 | Development Progress Documentation | Updated (v1.3) |
-| JSON Knowledge Base Implementation | Completed (`NET-001`, `HW-001`, `OS-001` + `translations_zh.json`) |
-| Diagnostic Engine Implementation | Completed (including `output_parser.py` EN + ZH-Hant Windows support) |
-| Automated Testing | Completed (58 tests passing: KB + EN/ZH-Hant Parser + Engine + Classifier + DB/Undo/Resume/Seed + Reports + Web/CSRF) |
-| Flask Application | Completed (Bilingual ZH/EN, CSRF protection, Flash validation, Resume/Undo/Search/Delete) |
+| JSON Knowledge Base Implementation | Completed (5 workflows: `NET-001`, `NET-002`, `HW-001`, `OS-001`, `OS-002` + full `translations_zh.json`) |
+| Diagnostic Engine Implementation | Completed (`ip_config`, `ping`, `dns_lookup` EN/ZH-Hant parsers) |
+| Automated Testing | Completed (66 tests passing: KB/Learning + EN/ZH-Hant Parsers + Engine + Classifier + DB/Undo/Resume/Seed + Bilingual Reports + Web/CSRF/Learn) |
+| Flask Application | Completed (Bilingual ZH/EN, `/learn` Hub, CSRF, Flash validation, Resume/Undo/Search/Delete) |
 | SQLite Integration | Completed |
 | Incident Management | Completed |
-| Report Generation | Completed (Markdown & Printable HTML) |
+| Report Generation | Completed (Bilingual ZH/EN Markdown & Printable HTML) |
 | Portfolio README Documentation | Completed |
 | CI/CD (GitHub Actions) | Added (`.github/workflows/ci.yml`) |
 | Deployment Config (Render + `DEMO_SEED`) | Added (`render.yaml`, `gunicorn`, `seed_service.py`) |
@@ -153,14 +153,14 @@ Phases 0 through 6 are implemented and verified. Current work focuses on UX poli
 - Added GitHub Actions CI (`.github/workflows/ci.yml`).
 - Added Render deployment blueprint (`render.yaml`) and `gunicorn`.
 - Synced project documentation and `README.md`.
-- Next planned milestone (Branch 2): independent Cross-OS Learning Hub (`/learn`), `NET-002` + `dns_lookup` parser, `OS-002` (BSOD/Kernel Panic), and bilingual report toggle.
+- Branch 2 (`feat/learning-hub-and-workflows`): independent Cross-OS Learning Hub (`/learn`), `NET-002` + `dns_lookup` parser, `OS-002` (BSOD/Kernel Panic), localized Progress drawer, and bilingual ZH/EN report toggle — **Completed (66 tests passing)**.
 
 ---
 
 ## 5. Immediate Next Action
 
-1. Verify GitHub Actions CI passes on branch `feat/polish-security-ci` and merge via Pull Request.
-2. Start Branch 2 (`feat/learning-hub-and-workflows`) for `/learn`, `NET-002`/`OS-002`, `dns_lookup` parser, and bilingual reports.
+1. Review & merge `feat/polish-security-ci` and `feat/learning-hub-and-workflows` via GitHub Pull Requests after verifying green CI.
+2. Deploy Render Live Demo using `render.yaml` (`DEMO_SEED=1`) and attach the live URL to CV / README.
 
 ---
 

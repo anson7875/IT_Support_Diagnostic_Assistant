@@ -190,6 +190,25 @@ def delete_incident(incident_id: str):
     return redirect(url_for("main.index"))
 
 
+@bp.route("/learn")
+def learning_hub():
+    service = _service()
+    lang = _lang()
+    category = (request.args.get("category") or "").strip().lower() or None
+    query = (request.args.get("q") or "").strip()
+    entries = service.kb.get_learning_catalog(
+        category=category,
+        query=query or None,
+        lang=lang,
+    )
+    return render_template(
+        "learn.html",
+        entries=entries,
+        active_category=category or "",
+        search_query=query,
+    )
+
+
 @bp.route("/session/<session_id>")
 def view_session(session_id: str):
     service = _service()
@@ -207,12 +226,30 @@ def view_session(session_id: str):
     lang = _lang()
     step = service.get_current_step(session_id, lang=lang)
     workflow = service.kb.get_workflow(diag_session.workflow_id, lang=lang)
+    localized_history = [
+        {
+            "step_id": h.step_id,
+            "result_code": h.result_code,
+            "step_title": service.kb.get_localized_step_title(
+                diag_session.workflow_id, h.step_id, lang=lang
+            ),
+        }
+        for h in diag_session.history
+    ]
+    localized_ruled_out = [
+        service.kb.localize_ruled_out_cause(
+            diag_session.workflow_id, item, lang=lang
+        )
+        for item in diag_session.ruled_out_causes
+    ]
     return render_template(
         "session.html",
         incident=incident,
         session=diag_session,
         workflow=workflow,
         step=step,
+        localized_history=localized_history,
+        localized_ruled_out=localized_ruled_out,
     )
 
 
@@ -309,48 +346,60 @@ def api_parse_output():
     return jsonify(parsed.to_dict())
 
 
+def _resolve_report_lang() -> str:
+    requested = (request.args.get("report_lang") or "").strip().lower()
+    if requested in ("zh", "en"):
+        return requested
+    return _lang()
+
+
 @bp.route("/incidents/<incident_id>/report")
 def view_report(incident_id: str):
     service = _service()
+    report_lang = _resolve_report_lang()
     try:
-        report_data = build_report_data(service, incident_id)
+        report_data = build_report_data(service, incident_id, lang=report_lang)
     except KeyError:
         abort(404)
 
-    markdown_text = render_markdown_report(report_data)
+    markdown_text = render_markdown_report(report_data, lang=report_lang)
     return render_template(
         "report.html",
         report=report_data,
         markdown_text=markdown_text,
+        report_lang=report_lang,
     )
 
 
 @bp.route("/incidents/<incident_id>/report/print")
 def view_printable_report(incident_id: str):
     service = _service()
+    report_lang = _resolve_report_lang()
     try:
-        report_data = build_report_data(service, incident_id)
+        report_data = build_report_data(service, incident_id, lang=report_lang)
     except KeyError:
         abort(404)
 
-    html_doc = render_printable_html_report(report_data)
+    html_doc = render_printable_html_report(report_data, lang=report_lang)
     return Response(html_doc, mimetype="text/html; charset=utf-8")
 
 
 @bp.route("/incidents/<incident_id>/report/markdown")
 def download_markdown_report(incident_id: str):
     service = _service()
+    report_lang = _resolve_report_lang()
     try:
-        report_data = build_report_data(service, incident_id)
+        report_data = build_report_data(service, incident_id, lang=report_lang)
     except KeyError:
         abort(404)
 
-    markdown_text = render_markdown_report(report_data)
+    markdown_text = render_markdown_report(report_data, lang=report_lang)
+    suffix = "zh" if report_lang == "zh" else "en"
     return Response(
         markdown_text,
         mimetype="text/markdown; charset=utf-8",
         headers={
-            "Content-Disposition": f'attachment; filename="{incident_id}_report.md"'
+            "Content-Disposition": f'attachment; filename="{incident_id}_report_{suffix}.md"'
         },
     )
 

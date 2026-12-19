@@ -19,6 +19,7 @@
       </a>
       <nav class="nav-actions">
         <a class="btn btn-ghost" href="{{ url_for('main.index') }}">{{ t.nav_home }}</a>
+        <a class="btn btn-ghost" href="{{ url_for('main.learning_hub') }}">📘 {{ t.nav_learn }}</a>
         <a class="btn btn-outline" href="{{ url_for('main.set_language', lang_code=t.lang_switch_code) }}">
           🌐 {{ t.lang_switch_label }}
         </a>

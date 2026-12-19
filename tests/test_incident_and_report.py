@@ -224,3 +224,30 @@ def test_seed_demo_incidents_is_idempotent(tmp_path: Path) -> None:
     assert len(all_inc) == 3
     statuses = {inc["status"] for inc in all_inc}
     assert statuses == {"resolved", "in_progress", "safety_stop"}
+
+
+def test_bilingual_chinese_and_english_reports(tmp_path: Path) -> None:
+    service = _build_service(tmp_path)
+    created = service.create_incident(
+        description="MacBook Wi-Fi connected but no internet",
+        target_os="macos",
+        workflow_id="NET-001",
+    )
+    inc_id = created["incident"]["incident_id"]
+    ses_id = created["session"]["session_id"]
+
+    service.submit_step(ses_id, outcome_id="link_connected")
+    service.submit_step(ses_id, outcome_id="apipa_or_no_ip")
+
+    report_zh = build_report_data(service, inc_id, lang="zh")
+    md_zh = render_markdown_report(report_zh)
+    html_zh = render_printable_html_report(report_zh)
+    assert "IT 故障事件與升級交接報告" in md_zh
+    assert "檢查實體網路線與 Wi-Fi 連線狀態" in md_zh
+    assert "飛航模式已開啟" in md_zh
+    assert 'lang="zh-Hant"' in html_zh
+
+    report_en = build_report_data(service, inc_id, lang="en")
+    md_en = render_markdown_report(report_en)
+    assert "# IT Incident & Escalation Handoff Report" in md_en
+    assert "Airplane Mode enabled" in md_en

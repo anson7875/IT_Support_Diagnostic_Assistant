@@ -57,13 +57,19 @@
           },
           "outcomes": {
             "link_connected": {
-              "label": "網卡已啟用，且已連上實體網路線或正確的 Wi-Fi SSID"
+              "label": "網卡已啟用，且已連上實體網路線或正確的 Wi-Fi SSID",
+              "rules_out": [
+                "飛航模式已開啟",
+                "網路線鬆脫或 Wi-Fi SSID 未連線"
+              ]
             },
             "link_reconnected_resolved": {
-              "label": "發現網路線鬆脫或 Wi-Fi 未連線；重新連接後已恢復上網"
+              "label": "發現網路線鬆脫或 Wi-Fi 未連線；重新連接後已恢復上網",
+              "finding_hint": "實體網路線鬆脫或 Wi-Fi 斷線導致無法上網；重新連接後已恢復。"
             },
             "adapter_missing_or_disabled": {
-              "label": "找不到任何網路卡，或網卡無法啟用／實體燈號完全不亮"
+              "label": "找不到任何網路卡，或網卡無法啟用／實體燈號完全不亮",
+              "finding_hint": "懷疑網路卡硬體、驅動程式或實體連接埠故障。"
             }
           }
         },
@@ -115,13 +121,19 @@
           },
           "outcomes": {
             "valid_ip_and_gateway": {
-              "label": "已取得正常區域網路 IPv4（如 192.168.x.x / 10.x.x.x）且預設閘道不為空"
+              "label": "已取得正常區域網路 IPv4（如 192.168.x.x / 10.x.x.x）且預設閘道不為空",
+              "rules_out": [
+                "DHCP 取得位址失敗（APIPA 169.254.x.x）",
+                "缺少本機 IPv4 設定"
+              ]
             },
             "apipa_or_no_ip": {
-              "label": "顯示 169.254.x.x（APIPA）、沒有 IPv4 位址，或預設閘道空白"
+              "label": "顯示 169.254.x.x（APIPA）、沒有 IPv4 位址，或預設閘道空白",
+              "finding_hint": "裝置未取得有效的 DHCP IP 位址（顯示 APIPA 或缺少 IPv4／預設閘道）。"
             },
             "interface_down": {
-              "label": "介面顯示 Media disconnected / status: inactive / NO-CARRIER"
+              "label": "介面顯示 Media disconnected / status: inactive / NO-CARRIER",
+              "finding_hint": "作業系統層級顯示網路介面中斷連線或無載波訊號。"
             }
           }
         },
@@ -171,10 +183,18 @@
           },
           "outcomes": {
             "dhcp_renewed_valid_ip": {
-              "label": "重新取得租約後，已獲得正常的區域網路 IPv4 位址"
+              "label": "重新取得租約後，已獲得正常的區域網路 IPv4 位址",
+              "rules_out": [
+                "DHCP 伺服器持續無法使用"
+              ],
+              "finding_hint": "暫時性 DHCP 租約異常已透過重新取得位址解決；下一步需驗證閘道連線。"
             },
             "dhcp_renewal_failed": {
-              "label": "依然顯示 169.254.x.x（APIPA）、逾時或無法取得 IP"
+              "label": "依然顯示 169.254.x.x（APIPA）、逾時或無法取得 IP",
+              "rules_out": [
+                "單純的用戶端舊 DHCP 租約異常"
+              ],
+              "finding_hint": "證據支持的 DHCP 取址失敗：明確執行更新後仍無法取得有效租約。"
             }
           }
         },
@@ -220,10 +240,15 @@
           },
           "outcomes": {
             "gateway_ping_success": {
-              "label": "預設閘道回應正常（0% 封包遺失）"
+              "label": "預設閘道回應正常（0% 封包遺失）",
+              "rules_out": [
+                "本機區域網路（LAN）連線失敗",
+                "本機路由器／預設閘道無法連線"
+              ]
             },
             "gateway_ping_failed": {
-              "label": "100% 封包遺失、要求等候逾時（Request timed out）或無法連線至目的地主機"
+              "label": "100% 封包遺失、要求等候逾時（Request timed out）或無法連線至目的地主機",
+              "finding_hint": "證據支持的區域網路／預設閘道連線失敗（對預設閘道的 ICMP Ping 失敗）。"
             }
           }
         },
@@ -236,20 +261,28 @@
           ],
           "os_variants": {
             "windows": {
-              "instructions": ["在命令提示字元或 PowerShell 執行 `ping 8.8.8.8`。"],
+              "instructions": [
+                "在命令提示字元或 PowerShell 執行 `ping 8.8.8.8`。"
+              ],
               "expected_output_hint": "已傳送 = 4，已收到 = 4，已遺失 = 0 (0% 遺失)"
             },
             "linux": {
-              "instructions": ["在終端機執行 `ping -c 4 8.8.8.8`。"],
+              "instructions": [
+                "在終端機執行 `ping -c 4 8.8.8.8`。"
+              ],
               "expected_output_hint": "4 packets transmitted, 4 received, 0% packet loss"
             },
             "macos": {
-              "instructions": ["在終端機執行 `ping -c 4 8.8.8.8`。"],
+              "instructions": [
+                "在終端機執行 `ping -c 4 8.8.8.8`。"
+              ],
               "expected_output_hint": "4 packets transmitted, 4 packets received, 0.0% packet loss"
             }
           },
           "expected_results": "成功收到來自 8.8.8.8 的回應，0% 封包遺失。",
-          "safety_requirements": ["唯讀診斷指令，不會修改系統設定。"],
+          "safety_requirements": [
+            "唯讀診斷指令，不會修改系統設定。"
+          ],
           "learning_content": {
             "why_this_step": "直接 Ping 公開 IP 可以完全繞過 DNS。如果 `8.8.8.8` Ping 得通但瀏覽器開不了網頁，問題就高度鎖定在 DNS（第 7 層）或瀏覽器 Proxy 設定。",
             "technical_principle": "成功連到外部公開 IP 代表路由器的 NAT 轉址、ISP 寬頻外線（WAN）與外部 IPv4 路由都正常運作。",
@@ -257,10 +290,18 @@
           },
           "outcomes": {
             "external_ip_reachable": {
-              "label": "成功收到 8.8.8.8 回應（0% 或極低封包遺失）"
+              "label": "成功收到 8.8.8.8 回應（0% 或極低封包遺失）",
+              "rules_out": [
+                "ISP／WAN 外網中斷",
+                "路由器 NAT／外部 IP 路由失敗"
+              ]
             },
             "external_ip_unreachable": {
-              "label": "Ping 8.8.8.8 出現 100% 封包遺失或逾時（雖然閘道器 Ping 得通）"
+              "label": "Ping 8.8.8.8 出現 100% 封包遺失或逾時（雖然閘道器 Ping 得通）",
+              "rules_out": [
+                "本機裝置 IP／區域網路故障"
+              ],
+              "finding_hint": "證據支持的上游 WAN／ISP 或邊界防火牆阻擋：可連通本機閘道，但無法連通外部 IP 8.8.8.8。"
             }
           }
         },
@@ -296,7 +337,9 @@
             }
           },
           "expected_results": "DNS 伺服器無逾時地將 `example.com` 解析為有效 IP 位址。",
-          "safety_requirements": ["唯讀診斷指令，不會修改系統設定。"],
+          "safety_requirements": [
+            "唯讀診斷指令，不會修改系統設定。"
+          ],
           "learning_content": {
             "why_this_step": "因為前一步已證實外部 IP（8.8.8.8）可達，若這一步 DNS 失敗，就能直接解釋為何瀏覽器無法透過網址開啟網站。",
             "technical_principle": "DNS 位於 OSI 第 7 層（通常使用 UDP/TCP 53 埠），負責把網址翻譯成 IP。DNS 設定錯誤、快取損壞或 53 埠被擋，都會導致無法瀏覽網頁。",
@@ -304,10 +347,23 @@
           },
           "outcomes": {
             "dns_failed": {
-              "label": "DNS 查詢逾時（Timed out）、回傳 SERVFAIL 或找不到伺服器"
+              "label": "DNS 查詢逾時（Timed out）、回傳 SERVFAIL 或找不到伺服器",
+              "rules_out": [
+                "實體鏈路故障",
+                "DHCP／本機 IP 故障",
+                "外部 IP 路由中斷"
+              ],
+              "finding_hint": "證據支持的 DNS 解析失敗：可連通外部 IP 8.8.8.8，但 DNS 查詢失敗。"
             },
             "dns_succeeded": {
-              "label": "DNS 成功將 example.com 解析為有效 IP 位址"
+              "label": "DNS 成功將 example.com 解析為有效 IP 位址",
+              "rules_out": [
+                "實體／Wi-Fi 鏈路故障",
+                "DHCP／IP 設定故障",
+                "閘道／ISP 路由中斷",
+                "DNS 解析失敗"
+              ],
+              "finding_hint": "核心網路堆疊（第 1–7 層 DNS）正常。建議檢查瀏覽器代理伺服器、VPN、本機安全軟體或目標網站狀態。"
             }
           }
         }
@@ -355,13 +411,22 @@
           },
           "outcomes": {
             "external_power_verified": {
-              "label": "插座、電源線與 PSU 開關／充電器皆已確認正常，但問題仍然存在"
+              "label": "插座、電源線與 PSU 開關／充電器皆已確認正常，但問題仍然存在",
+              "rules_out": [
+                "牆壁插座無電或延長線已關閉",
+                "電源線未插妥或桌機 PSU 電源開關處於關閉"
+              ]
             },
             "power_restored_resolved": {
-              "label": "發現插座、線材或開關問題；修正後電腦已能正常開機"
+              "label": "發現插座、線材或開關問題；修正後電腦已能正常開機",
+              "finding_hint": "外部供電中斷（線材鬆脫、PSU 開關關閉或延長線異常）導致無法開機。"
             },
             "charger_or_cord_damaged": {
-              "label": "電源線／變壓器外觀受損，或在正常插座上完全無充電反應"
+              "label": "電源線／變壓器外觀受損，或在正常插座上完全無充電反應",
+              "rules_out": [
+                "牆壁插座故障"
+              ],
+              "finding_hint": "證據支持的外部電源線或變壓器損壞／故障。"
             }
           }
         },
@@ -383,16 +448,32 @@
           },
           "outcomes": {
             "no_power_response": {
-              "label": "完全無反應：沒有燈號、風扇不轉、也沒有任何聲音"
+              "label": "完全無反應：沒有燈號、風扇不轉、也沒有任何聲音",
+              "rules_out": [
+                "螢幕或視訊線故障（主機根本未通電）"
+              ],
+              "finding_hint": "已確認牆壁插座有電，但主機完全無通電反應。"
             },
             "fans_spin_no_display": {
-              "label": "電源燈亮起且／或風扇有轉，但螢幕完全全黑無畫面"
+              "label": "電源燈亮起且／或風扇有轉，但螢幕完全全黑無畫面",
+              "rules_out": [
+                "完全外部斷電"
+              ],
+              "finding_hint": "系統已有通電（風扇／燈號運作中），但無畫面輸出。"
             },
             "beep_or_debug_led_error": {
-              "label": "主機板發出重複嗶聲錯誤碼，或紅／橘色除錯燈（CPU/DRAM/VGA/BOOT）長亮"
+              "label": "主機板發出重複嗶聲錯誤碼，或紅／橘色除錯燈（CPU/DRAM/VGA/BOOT）長亮",
+              "rules_out": [
+                "完全電源故障"
+              ],
+              "finding_hint": "證據支持的 POST 硬體自檢故障（主機板蜂鳴聲或偵錯燈號異常）。"
             },
             "boots_normally": {
-              "label": "電腦正常通電並順利顯示 BIOS 或作業系統畫面"
+              "label": "電腦正常通電並順利顯示 BIOS 或作業系統畫面",
+              "rules_out": [
+                "無法開機／無畫面硬體故障"
+              ],
+              "finding_hint": "硬體可正常通電並通過 POST；若無法進入作業系統，請改用 OS 診斷流程。"
             }
           }
         },
@@ -418,10 +499,20 @@
           },
           "outcomes": {
             "drain_restored_power": {
-              "label": "釋放殘餘電荷後，電腦成功開機恢復正常"
+              "label": "釋放殘餘電荷後，電腦成功開機恢復正常",
+              "rules_out": [
+                "永久性 PSU 或主機板電源故障"
+              ],
+              "finding_hint": "暫時性電源保護鎖定或外接周邊異常導致無法開機；釋放殘電後已恢復。"
             },
             "still_no_power_after_drain": {
-              "label": "釋放殘餘電荷後，電腦仍然完全沒有任何通電反應"
+              "label": "釋放殘餘電荷後，電腦仍然完全沒有任何通電反應",
+              "rules_out": [
+                "外部插座／線材問題",
+                "暫時性 EC／PSU 保護鎖定",
+                "外接 USB 周邊短路"
+              ],
+              "finding_hint": "證據支持的內部供電故障（懷疑 PSU、電源開關、DC 充電孔或主機板異常）。"
             }
           }
         },
@@ -445,13 +536,26 @@
           },
           "outcomes": {
             "display_restored": {
-              "label": "調整輸入源、重新插緊線材或改插獨立顯卡接口後，畫面已恢復"
+              "label": "調整輸入源、重新插緊線材或改插獨立顯卡接口後，畫面已恢復",
+              "rules_out": [
+                "內部顯示卡／RAM／主機板故障"
+              ],
+              "finding_hint": "視訊線鬆脫、螢幕輸入源選錯或插錯輸出埠導致無畫面。"
             },
             "monitor_osd_works_no_signal": {
-              "label": "螢幕有電且顯示「無訊號（No Signal）」，即使接口與輸入源都正確"
+              "label": "螢幕有電且顯示「無訊號（No Signal）」，即使接口與輸入源都正確",
+              "rules_out": [
+                "螢幕電源故障",
+                "螢幕輸入源選擇錯誤"
+              ],
+              "finding_hint": "螢幕本身正常，但未收到主機傳來的視訊訊號。"
             },
             "monitor_completely_dead": {
-              "label": "螢幕接在正常插座上依然完全無電源燈、按選單鍵也無反應"
+              "label": "螢幕接在正常插座上依然完全無電源燈、按選單鍵也無反應",
+              "rules_out": [
+                "主機視訊輸出故障（需先更換螢幕才能驗證）"
+              ],
+              "finding_hint": "證據支持的螢幕電源或硬體故障。"
             }
           }
         },
@@ -476,10 +580,20 @@
           },
           "outcomes": {
             "display_works_after_isolation": {
-              "label": "更換線材／外接螢幕，或移除外接 USB 裝置後畫面恢復正常"
+              "label": "更換線材／外接螢幕，或移除外接 USB 裝置後畫面恢復正常",
+              "rules_out": [
+                "主機板／CPU／RAM POST 故障"
+              ],
+              "finding_hint": "證據支持的故障已隔離至原視訊線、筆電內建面板或衝突的外接周邊。"
             },
             "no_display_any_configuration": {
-              "label": "即使接上正常線材／螢幕且只接最少週邊，仍然完全無畫面"
+              "label": "即使接上正常線材／螢幕且只接最少週邊，仍然完全無畫面",
+              "rules_out": [
+                "牆壁插座／外部斷電",
+                "螢幕電源或輸入源不符",
+                "視訊線或外接 USB 周邊衝突"
+              ],
+              "finding_hint": "證據支持的內部 No-POST／No-Video 故障（懷疑記憶體接觸不良、獨立顯卡或主機板異常）。"
             }
           }
         }
@@ -543,16 +657,25 @@
           },
           "outcomes": {
             "cpu_saturated": {
-              "label": "CPU 使用率持續偏高（> 85%）或 Linux load average 遠高於核心數"
+              "label": "CPU 使用率持續偏高（> 85%）或 Linux load average 遠高於核心數",
+              "finding_hint": "觀察到持續性的高 CPU 使用率。"
             },
             "memory_saturated": {
-              "label": "記憶體使用率 > 90%、大量使用 Swap／分頁檔，或 macOS 記憶體壓力呈黃／紅色"
+              "label": "記憶體使用率 > 90%、大量使用 Swap／分頁檔，或 macOS 記憶體壓力呈黃／紅色",
+              "finding_hint": "觀察到高記憶體壓力／RAM 耗盡。"
             },
             "disk_saturated": {
-              "label": "磁碟活動率卡在 100%、Linux I/O 等待（wa）過高，或系統跳出磁碟空間不足警告"
+              "label": "磁碟活動率卡在 100%、Linux I/O 等待（wa）過高，或系統跳出磁碟空間不足警告",
+              "finding_hint": "觀察到儲存裝置 I/O 飽和或容量瓶頸。"
             },
             "resources_appear_normal": {
-              "label": "CPU、記憶體與磁碟數值看似正常，但電腦依然明顯卡頓或間歇凍結"
+              "label": "CPU、記憶體與磁碟數值看似正常，但電腦依然明顯卡頓或間歇凍結",
+              "rules_out": [
+                "單純的 CPU 飽和",
+                "RAM 記憶體耗盡",
+                "持續性 100% 磁碟 I/O"
+              ],
+              "finding_hint": "資源指標看起來正常但系統仍卡頓；懷疑過熱降頻、驅動程式卡死或 OS 錯誤。"
             }
           }
         },
@@ -601,10 +724,18 @@
           },
           "outcomes": {
             "runaway_user_app": {
-              "label": "某個特定使用者應用程式（如瀏覽器、開發工具、會議軟體）佔用絕大部分 CPU"
+              "label": "某個特定使用者應用程式（如瀏覽器、開發工具、會議軟體）佔用絕大部分 CPU",
+              "rules_out": [
+                "核心 OS／驅動程式 CPU 迴圈"
+              ],
+              "finding_hint": "證據支持的使用者應用程式異常耗用 CPU。建議先存檔後重啟或更新程式，並檢查瀏覽器擴充功能。"
             },
             "system_daemon_high_cpu": {
-              "label": "由系統／核心程序（如 System Interrupts、kernel_task、kworker、防毒服務）佔滿 CPU"
+              "label": "由系統／核心程序（如 System Interrupts、kernel_task、kworker、防毒服務）佔滿 CPU",
+              "rules_out": [
+                "單一使用者應用程式失控"
+              ],
+              "finding_hint": "高 CPU 由 OS 核心或系統背景程序引起；建議檢查系統日誌以排查驅動、過熱或更新問題。"
             }
           }
         },
@@ -652,10 +783,18 @@
           },
           "outcomes": {
             "ram_exhausted_by_user_apps": {
-              "label": "多個大型使用者應用程式（瀏覽器、Docker、虛擬機等）合計吃掉絕大多數 RAM"
+              "label": "多個大型使用者應用程式（瀏覽器、Docker、虛擬機等）合計吃掉絕大多數 RAM",
+              "rules_out": [
+                "不明核心記憶體洩漏"
+              ],
+              "finding_hint": "證據支持的使用者工作負載超過可用實體 RAM，引發交換空間（Swap）抖動。"
             },
             "abnormal_system_memory_usage": {
-              "label": "高記憶體／Swap 佔用，但沒有任何明顯使用者程式佔用（疑似系統或驅動記憶體洩漏）"
+              "label": "高記憶體／Swap 佔用，但沒有任何明顯使用者程式佔用（疑似系統或驅動記憶體洩漏）",
+              "rules_out": [
+                "一般重度多工使用"
+              ],
+              "finding_hint": "懷疑 OS、系統服務或驅動程式記憶體洩漏；下一步請檢查系統日誌。"
             }
           }
         },
@@ -703,10 +842,18 @@
           },
           "outcomes": {
             "disk_critically_full": {
-              "label": "系統磁碟空間嚴重不足（剩餘 < 10% 或少於 5 GB）"
+              "label": "系統磁碟空間嚴重不足（剩餘 < 10% 或少於 5 GB）",
+              "rules_out": [
+                "不明 CPU／RAM 故障"
+              ],
+              "finding_hint": "證據支持的系統磁碟可用空間嚴重不足，導致效能大幅下降。"
             },
             "disk_space_ok_io_high": {
-              "label": "磁碟剩餘空間充裕（> 15%），但磁碟 I/O 依然持續滿載"
+              "label": "磁碟剩餘空間充裕（> 15%），但磁碟 I/O 依然持續滿載",
+              "rules_out": [
+                "磁碟容量耗盡"
+              ],
+              "finding_hint": "磁碟空間充足但 I/O 負載極高；懷疑硬碟老化、背景索引／掃描或儲存驅動異常。"
             }
           }
         },
@@ -754,10 +901,510 @@
           },
           "outcomes": {
             "critical_log_errors_found": {
-              "label": "日誌中發現重複的重大／錯誤紀錄（如磁碟 I/O 錯誤、OOM、過熱降頻或驅動崩潰）"
+              "label": "日誌中發現重複的重大／錯誤紀錄（如磁碟 I/O 錯誤、OOM、過熱降頻或驅動崩潰）",
+              "rules_out": [
+                "純介面視覺延遲"
+              ],
+              "finding_hint": "系統日誌已記錄證據支持的 OS／硬體異常。轉單時請附上確切的日誌摘錄或 Event ID。"
             },
             "no_critical_log_errors": {
-              "label": "系統日誌中沒有明顯重大錯誤，但卡頓問題依然持續"
+              "label": "系統日誌中沒有明顯重大錯誤，但卡頓問題依然持續",
+              "rules_out": [
+                "明顯記錄的核心／磁碟／驅動當機"
+              ],
+              "finding_hint": "系統日誌未發現重大錯誤；需交由 L2 進一步檢測（如惡意程式掃描、SMART 硬碟健康、BIOS／溫控或設定檔損毀）。"
+            }
+          }
+        }
+      }
+    },
+    "NET-002": {
+      "workflow_name": "DNS 解析異常與特定網站無法連線（跨作業系統：Windows / Linux / macOS）",
+      "description": "跨作業系統排查網域名稱解析錯誤（NXDOMAIN、SERVFAIL、逾時）、本機 DNS 快取過期、公用 DNS 對照測試及 hosts／Proxy 覆寫問題。",
+      "safety_red_flags": {
+        "NET-DNS-RF-01": {
+          "label": "連線至銀行或公司登入頁時被導向不明 IP／網頁，或出現異常 TLS 憑證警告",
+          "warning_message": "資安警報：懷疑發生 DNS 劫持、惡意解析伺服器或中間人（MITM）攔截。請勿輸入密碼或略過憑證警告。",
+          "escalation_instruction": "立即中斷不信任的網路連線，並通報資安團隊或 L2 網路支援人員。"
+        }
+      },
+      "steps": {
+        "NET-002-S1": {
+          "title": "使用預設 DNS 伺服器查詢目標網域",
+          "objective": "確認作業系統目前設定的 DNS 伺服器是否能將目標網域正確解析為 IP 位址。",
+          "instructions": [
+            "開啟終端機或命令提示字元。",
+            "執行對應作業系統的 DNS 查詢指令（可將 `example.com` 換成實際異常網域）。",
+            "將輸出貼至下方分析，或觀察回傳的是有效 IP 還是 DNS 錯誤碼（NXDOMAIN / SERVFAIL / 逾時）。"
+          ],
+          "os_variants": {
+            "windows": {
+              "instructions": [
+                "開啟命令提示字元（cmd）或 PowerShell。",
+                "執行 `nslookup example.com`（將 `example.com` 替換為無法開啟的網域）。"
+              ],
+              "gui_path": "設定 > 網路和網際網路 > [目前連線] > DNS 伺服器指派",
+              "expected_output_hint": "回傳 Server IP，並在「未經授權的回答」下顯示有效 Address"
+            },
+            "linux": {
+              "instructions": [
+                "開啟終端機。",
+                "執行 `dig example.com`（若未安裝 `dig` 可改用 `nslookup example.com`）。"
+              ],
+              "gui_path": "Settings > Network > [目前連線] > IPv4 > DNS",
+              "expected_output_hint": "HEADER 顯示 `status: NOERROR`，且 `ANSWER SECTION` 含有 A/AAAA 紀錄"
+            },
+            "macos": {
+              "instructions": [
+                "開啟終端機。",
+                "執行 `nslookup example.com`（可替換為異常網域）。"
+              ],
+              "gui_path": "系統設定 > 網路 > [目前連線] > 詳細資訊 > DNS",
+              "expected_output_hint": "回傳 Server IP 與解析出的 Address 位址"
+            }
+          },
+          "expected_results": "預設 DNS 伺服器回傳一個或多個有效的 IPv4／IPv6 位址（NOERROR）。",
+          "safety_requirements": [
+            "唯讀 DNS 查詢指令，不會修改任何網路設定。"
+          ],
+          "learning_content": {
+            "why_this_step": "在動任何系統設定前，直接查詢 DNS 能先把「名稱解析失敗」與「瀏覽器／代理伺服器／遠端網站故障」清楚拆開。",
+            "technical_principle": "DNS 透過 UDP/TCP 53 埠將網域名稱轉換為 IP 位址。不同錯誤碼代表不同根因：NXDOMAIN＝網域不存在或內部區域錯誤、SERVFAIL＝上游解析器異常、逾時＝53 埠被擋或 DNS 伺服器失聯。",
+            "limitations": "`nslookup`/`dig` 成功只能證明 DNS 解析正常，不能代表 TCP 443 連線、TLS 憑證或瀏覽器 Proxy 都正常。"
+          },
+          "outcomes": {
+            "dns_resolved_ok": {
+              "label": "預設 DNS 能正常將網域解析為有效 IP 位址",
+              "rules_out": [
+                "預設 DNS 伺服器對此網域完全中斷",
+                "預設解析器缺少 A/AAAA 紀錄"
+              ]
+            },
+            "dns_query_failed": {
+              "label": "查詢回傳 NXDOMAIN、SERVFAIL、REFUSED 或逾時",
+              "finding_hint": "預設 DNS 解析器無法解析目標網域。"
+            }
+          }
+        },
+        "NET-002-S2": {
+          "title": "與公用 DNS 解析器（1.1.1.1）進行對照查詢",
+          "objective": "判斷 DNS 失敗是源自本機／ISP 的 DNS 伺服器異常，還是網域本身或 53 埠受阻。",
+          "instructions": [
+            "指定 Cloudflare 公用 DNS（`1.1.1.1`）或 Google 公用 DNS（`8.8.8.8`）查詢同一個網域。",
+            "目前請勿修改系統 DNS 設定，這只是一次性的唯讀對照測試。"
+          ],
+          "os_variants": {
+            "windows": {
+              "instructions": [
+                "在 cmd 或 PowerShell 執行 `nslookup example.com 1.1.1.1`。"
+              ],
+              "expected_output_hint": "Server 顯示 1.1.1.1，並成功回傳解析出的 Address"
+            },
+            "linux": {
+              "instructions": [
+                "在終端機執行 `dig @1.1.1.1 example.com`。"
+              ],
+              "expected_output_hint": "SERVER 顯示 1.1.1.1#53，且 ANSWER SECTION 含有解析 IP"
+            },
+            "macos": {
+              "instructions": [
+                "在終端機執行 `nslookup example.com 1.1.1.1`。"
+              ],
+              "expected_output_hint": "Server 顯示 1.1.1.1，並成功回傳解析出的 Address"
+            }
+          },
+          "expected_results": "公用 DNS `1.1.1.1` 能回傳該網域的有效 IP 位址。",
+          "safety_requirements": [
+            "注意：公司內部限定網域（例如 `*.corp.local`）無法透過 `1.1.1.1` 解析，此測試僅適用於公開網際網路網域。"
+          ],
+          "learning_content": {
+            "why_this_step": "將預設 DNS 與公用 DNS 結果並列對照，可以立刻判定問題出在「本機／ISP DNS（或快取）」還是「目標網域本身／防火牆擋 53 埠」。",
+            "technical_principle": "在指令後面直接指定 DNS IP 僅會繞過系統設定做單次查詢，不會破壞公司 VPN 或 Active Directory 網域解析。",
+            "limitations": "部分企業防火牆會封鎖對外 UDP/TCP 53 埠，強制所有查詢必須經過內部 DNS。"
+          },
+          "outcomes": {
+            "public_dns_succeeded": {
+              "label": "預設 DNS 失敗，但指定 1.1.1.1 可成功解析網域",
+              "rules_out": [
+                "目標網域權威性離線／已刪除",
+                "對外防火牆封鎖所有 UDP 53 流量"
+              ],
+              "finding_hint": "證據支持的本機／ISP DNS 解析器異常或 DNS 快取過期（公用 DNS 1.1.1.1 查詢成功）。"
+            },
+            "public_dns_also_failed": {
+              "label": "1.1.1.1 同樣失敗（NXDOMAIN、SERVFAIL 或逾時）",
+              "rules_out": [
+                "單純只有單一本機 DNS 設定錯誤"
+              ],
+              "finding_hint": "證據支持的上游 DNS 故障、對外 53 埠受限，或目標網域權威紀錄異常。"
+            }
+          }
+        },
+        "NET-002-S3": {
+          "title": "清除本機 DNS 快取並檢查已指派的 DNS 伺服器",
+          "objective": "清除可能已過期或被污染的本機 DNS 快取，並檢視目前網卡使用的 DNS 伺服器清單。",
+          "instructions": [
+            "執行對應作業系統的 DNS 快取清除與查詢指令。",
+            "重新開啟異常網站，或再次執行 `nslookup` 驗證。"
+          ],
+          "os_variants": {
+            "windows": {
+              "instructions": [
+                "開啟命令提示字元（必要時以系統管理員身分執行）。",
+                "執行 `ipconfig /flushdns && ipconfig /all` 並檢視 DNS 伺服器清單。"
+              ],
+              "gui_path": "設定 > 網路和網際網路 > [目前連線] > DNS 伺服器指派",
+              "expected_output_hint": "顯示已成功清除 DNS 解析快取（Successfully flushed the DNS Resolver Cache）"
+            },
+            "linux": {
+              "instructions": [
+                "開啟終端機。",
+                "執行 `sudo resolvectl flush-caches && resolvectl status`（適用於 systemd-resolved 發行版）。"
+              ],
+              "gui_path": "Settings > Network > [目前連線] > IPv4 > DNS",
+              "expected_output_hint": "清除快取無錯誤，並確認 Global／Link DNS 伺服器設定"
+            },
+            "macos": {
+              "instructions": [
+                "開啟終端機。",
+                "執行 `sudo dscacheutil -flushcache && sudo killall -HUP mDNSResponder && scutil --dns`。"
+              ],
+              "gui_path": "系統設定 > 網路 > [目前連線] > 詳細資訊 > DNS",
+              "expected_output_hint": "無錯誤訊息；`scutil --dns` 列出目前使用中的 nameserver[0]"
+            }
+          },
+          "expected_results": "成功清除本機 DNS 快取，且透過預設 DNS 已能正常解析目標網域。",
+          "safety_requirements": [
+            "清除 DNS 快取僅影響暫存快取（低風險），在 Linux／macOS 上需具備 sudo 管理員權限。",
+            "在已加入公司網域（AD）的電腦上，未經 L2 核准請勿手動覆寫內部 DNS 伺服器。"
+          ],
+          "learning_content": {
+            "why_this_step": "作業系統會依照 TTL 時間快取 DNS 結果（包含負快取 NXDOMAIN）。當網站搬遷或發生暫時性 DNS 抖動後，清快取可強制系統重新查詢。",
+            "technical_principle": "負快取機制（RFC 2308）會暫存失敗的查詢結果。Windows DNS Client、Linux `systemd-resolved` 與 macOS `mDNSResponder` 皆負責管理此快取。",
+            "limitations": "清除本機 OS 快取不會清除路由器、ISP 或公司內部 DNS 伺服器的快取。"
+          },
+          "outcomes": {
+            "dns_resolved_after_flush": {
+              "label": "清除 DNS 快取後網域已可正常解析並開啟網站",
+              "rules_out": [
+                "持續性的上游 DNS 伺服器中斷"
+              ],
+              "finding_hint": "過期或負快取的本機 DNS 紀錄導致解析失敗；清除快取後已恢復。"
+            },
+            "dns_still_failing": {
+              "label": "清除快取後，透過預設 DNS 仍舊無法解析",
+              "rules_out": [
+                "單純的本機 OS DNS 快取過期"
+              ],
+              "finding_hint": "證據支持的本機／ISP DNS 伺服器異常（清除快取無法解決）。"
+            }
+          }
+        },
+        "NET-002-S4": {
+          "title": "檢查本機 hosts 檔案、VPN 與 Proxy 覆寫設定",
+          "objective": "排除硬編碼的 hosts 紀錄、VPN 分流規則或瀏覽器／系統 Proxy 蓋過正常 DNS 查詢的狀況。",
+          "instructions": [
+            "唯讀檢視本機 `hosts` 檔案是否有異常的目標網域對應紀錄。",
+            "確認是否正連線至公司 VPN 或啟用了系統 HTTP/HTTPS Proxy。",
+            "嘗試在無痕視窗（停用擴充功能）測試是否能開啟該網站。"
+          ],
+          "os_variants": {
+            "windows": {
+              "instructions": [
+                "開啟命令提示字元，執行下方唯讀指令檢視 hosts 檔案。",
+                "並前往「設定 > 網路和網際網路 > Proxy」確認代理伺服器設定。"
+              ],
+              "gui_path": "設定 > 網路和網際網路 > Proxy",
+              "expected_output_hint": "只有以 `#` 開頭的註解範例行，無不明網域對應"
+            },
+            "linux": {
+              "instructions": [
+                "開啟終端機，檢視 `/etc/hosts` 以及是否有殘留的 proxy 環境變數。"
+              ],
+              "gui_path": "Settings > Network > Network Proxy",
+              "expected_output_hint": "僅含本機 localhost 紀錄（`127.0.0.1`、`::1`）且無過期 Proxy URL"
+            },
+            "macos": {
+              "instructions": [
+                "開啟終端機，檢視 `/etc/hosts` 與 macOS Proxy 設定。"
+              ],
+              "gui_path": "系統設定 > 網路 > [目前連線] > 詳細資訊 > 代理伺服器",
+              "expected_output_hint": "`/etc/hosts` 僅含 localhost；若非公司環境，HTTPEnable/HTTPSEnable 應為 0"
+            }
+          },
+          "expected_results": "hosts 檔案無異常對應，且無錯誤設定的 VPN 或 Proxy 干擾連線。",
+          "safety_requirements": [
+            "此步驟為唯讀檢查。在未備份或未與 L2 確認前，請勿任意刪除或修改系統 hosts 檔案。"
+          ],
+          "learning_content": {
+            "why_this_step": "既然 `nslookup`/`dig` 已回傳正確 IP，代表系統解析器正常。但 hosts 覆寫、瀏覽器加密 DNS（DoH）、VPN 與 Proxy 都可能讓瀏覽器行為與 CLI 不同。",
+            "technical_principle": "多數作業系統在向 DNS 查詢前會優先查閱本機 `hosts` 檔案。啟用 Secure DNS (DoH) 或 Proxy 的瀏覽器也會走與 `nslookup` 不同的路徑。",
+            "limitations": "檢查 `/etc/hosts` 與系統 Proxy 無法偵測目標網站伺服器本身當機、IP 被封鎖或 TLS 憑證過期。"
+          },
+          "outcomes": {
+            "override_fixed_resolved": {
+              "label": "發現異常 hosts 紀錄、VPN 或 Proxy 覆寫；修正／中斷後已恢復正常",
+              "finding_hint": "本機 hosts 檔案覆寫、VPN 分流或 Proxy 設定干擾了目標網站連線。"
+            },
+            "hosts_and_proxy_clean": {
+              "label": "hosts 與 Proxy 設定皆正常，但特定網站仍無法開啟",
+              "rules_out": [
+                "預設 DNS 解析失敗",
+                "本機 hosts 檔案覆寫",
+                "系統 HTTP/HTTPS Proxy 設定錯誤"
+              ],
+              "finding_hint": "DNS 與本機覆寫檢查皆通過；懷疑遠端網站異常、防火牆／TLS 攔截或應用層問題。"
+            }
+          }
+        }
+      }
+    },
+    "OS-002": {
+      "workflow_name": "系統異常當機、藍屏（BSOD）與核心恐慌（Kernel Panic）排查（跨作業系統）",
+      "description": "跨作業系統當機事後排查流程，透過系統日誌、近期更新／驅動變更、安全模式隔離與系統檔／儲存健康檢查，調查 Windows BSOD、Linux Kernel Panic 與 macOS Kernel Panic。",
+      "safety_red_flags": {
+        "OS-CRASH-RF-01": {
+          "label": "當機伴隨燒焦味、機身異常過熱、火花或硬碟發出異音（咔咔聲／研磨聲）",
+          "warning_message": "安全急停：懷疑存在電氣、過熱或機械硬碟故障。繼續重開機或診斷可能加劇損壞或造成永久資料遺失。",
+          "escalation_instruction": "安全關閉系統，在安全情況下拔除電源，並立即交由專業硬體維修人員處理。"
+        },
+        "OS-CRASH-RF-02": {
+          "label": "電腦反覆當機重啟，且內含尚未備份的重要資料",
+          "warning_message": "資料安全急停：反覆開機失敗與修復嘗試可能加劇受損儲存裝置的檔案系統損毀。",
+          "escalation_instruction": "避免執行破壞性系統重設或修復；請立即升級至 L2 支援或資料救援團隊，優先進行映像檔備份。"
+        }
+      },
+      "steps": {
+        "OS-002-S1": {
+          "title": "檢視當機日誌、停止碼（Stop Code）或 Kernel Panic 報告",
+          "objective": "取得確切的藍屏停止碼、核心恐慌堆疊追蹤或異常關機 Event ID，以區分驅動／核心錯誤與突然斷電。",
+          "instructions": [
+            "依照作業系統執行下方日誌指令或開啟對應圖形介面工具。",
+            "記錄確切的發生時間、Event ID／Stop Code（如 `CRITICAL_PROCESS_DIED`、`MEMORY_MANAGEMENT`、`Kernel Panic`）以及出現的驅動／模組名稱（`.sys`、`.kext` 或核心模組）。"
+          ],
+          "os_variants": {
+            "windows": {
+              "instructions": [
+                "開啟「事件檢視器（eventvwr.msc）> Windows 記錄 > 系統」，篩選 Event ID `41`（Kernel-Power）與 `1001`（BugCheck）。",
+                "或在命令提示字元／PowerShell 執行下方唯讀 `wevtutil` 指令。"
+              ],
+              "gui_path": "事件檢視器（eventvwr.msc）> Windows 記錄 > 系統",
+              "expected_output_hint": "Event ID 1001 會列出 BugCheck Stop Code（如 0x0000001A）；只有 Event ID 41 多半指向突然斷電"
+            },
+            "linux": {
+              "instructions": [
+                "開啟終端機。",
+                "使用 `journalctl -b -1` 查詢上一次開機階段的錯誤紀錄。"
+              ],
+              "gui_path": "Logs（gnome-logs）> Previous Boot / Important",
+              "expected_output_hint": "留意 `Kernel panic`、`Oops`、`BUG:`、`Out of memory` 或 GPU／儲存驅動錯誤"
+            },
+            "macos": {
+              "instructions": [
+                "開啟「Console > Crash Reports / System Reports」，或在終端機列出近期的 `.panic`／`.ips` 報告。"
+              ],
+              "gui_path": "應用程式 > 工具程式 > Console > Crash Reports",
+              "expected_output_hint": "尋找近期的 `panic-full-*.ips` 或 `.panic` 檔案並檢視引發的 kext／程序"
+            }
+          },
+          "expected_results": "從日誌確認是否有明確的 Stop Code／問題驅動、突然斷電跡象或缺乏詳細資訊。",
+          "safety_requirements": [
+            "唯讀日誌查詢步驟。轉交 L2 支援前請勿刪除當機傾印檔（Crash Dump）。"
+          ],
+          "learning_content": {
+            "why_this_step": "除非發生瞬間斷電，否則系統當機幾乎都會留下鑑識線索。先讀日誌再調整驅動或重灌，能保留關鍵證據並避免盲目猜測。",
+            "technical_principle": "當核心模式發生致命錯誤時，系統會寫入診斷資訊：Windows BugCheck（Event ID 1001／minidump）、Linux systemd journal（`-b -1` 上次開機）與 macOS DiagnosticReports。",
+            "limitations": "突然斷電或 PSU 異常通常只會留下 Event ID 41（或無 panic 紀錄），單靠這點無法區分是 PSU 還是主機板供電問題。"
+          },
+          "outcomes": {
+            "driver_or_module_identified": {
+              "label": "日誌明確列出 Stop Code、BSOD BugCheck、Kernel Panic 或異常驅動／模組",
+              "rules_out": [
+                "未觸發核心攔截的瞬間市電中斷"
+              ],
+              "finding_hint": "作業系統當機日誌已記錄證據支持的核心／驅動程式當機資訊。"
+            },
+            "power_loss_no_crash_dump": {
+              "label": "僅出現異常斷電／Event ID 41，無任何 BugCheck 或 Panic 紀錄",
+              "finding_hint": "無核心當機傾印的突然關機／斷電事件（懷疑 PSU、過熱保護斷電或儲存裝置失聯）。"
+            },
+            "generic_or_no_crash_details": {
+              "label": "日誌訊息過於籠統、空白或無法辨識問題元件",
+              "finding_hint": "系統發生異常當機，但初步日誌未能指出特定錯誤模組。"
+            }
+          }
+        },
+        "OS-002-S2": {
+          "title": "檢視近期作業系統更新、驅動變更與外接周邊",
+          "objective": "確認當機是否緊接在某次系統更新、核心升級、驅動安裝或新接上 USB／PCIe 裝置之後開始發生。",
+          "instructions": [
+            "查詢近期安裝的 OS 更新、驅動／核心升級，或新安裝的資安／虛擬化軟體。",
+            "詢問使用者在第一次當機前是否有新增擴充基座、USB 轉接器、顯卡驅動或擴充記憶體。"
+          ],
+          "os_variants": {
+            "windows": {
+              "instructions": [
+                "前往「設定 > Windows Update > 更新歷程記錄」，或執行下方唯讀更新查詢指令。"
+              ],
+              "gui_path": "設定 > Windows Update > 更新歷程記錄",
+              "expected_output_hint": "比對是否有 KB 更新或驅動更新日期與首次當機吻合"
+            },
+            "linux": {
+              "instructions": [
+                "開啟終端機檢視 `dmesg` 核心／硬體錯誤，並可搭配查閱 `/var/log/apt/history.log` 或 `dnf history`。"
+              ],
+              "gui_path": "Software & Updates > History / System Logs",
+              "expected_output_hint": "留意近期核心／驅動升級錯誤或 I/O 重置警告"
+            },
+            "macos": {
+              "instructions": [
+                "開啟終端機執行 `softwareupdate --history` 列出近期 macOS 更新。"
+              ],
+              "gui_path": "系統設定 > 一般 > 軟體更新",
+              "expected_output_hint": "將 macOS 更新日期與第一份 panic 報告時間交叉比對"
+            }
+          },
+          "expected_results": "完整記錄近期 OS 更新、驅動異動與新增周邊的時間軸。",
+          "safety_requirements": [
+            "唯讀檢視步驟。在確認關聯性並確認備份前，請勿盲目移除安全性更新。"
+          ],
+          "learning_content": {
+            "why_this_step": "多數突然爆發的 BSOD／Kernel Panic 都與近期變更高度相關：例如有 Bug 的顯示／Wi-Fi 驅動、新核心或第三方核心擴充／防毒篩選驅動。",
+            "technical_principle": "核心模式驅動運行在最高權限（Ring 0），只要有一個空指標存取或記憶體損毀，就會直接拖垮整個作業系統。",
+            "limitations": "時間吻合不等於絕對因果——有時潛在硬體瑕疵（例如不穩定的記憶體）恰巧在系統更新後顯現。"
+          },
+          "outcomes": {
+            "recent_update_or_driver_found": {
+              "label": "當機在近期系統更新、驅動變更或新增周邊／軟體後不久開始發生",
+              "finding_hint": "發現當機時間點與近期 OS 更新、驅動或周邊硬體變更高度吻合。"
+            },
+            "no_recent_changes": {
+              "label": "近期沒有任何更新、驅動異動或新增周邊與當機時間重疊",
+              "rules_out": [
+                "已知近期 OS 修補程式或新增周邊觸發"
+              ],
+              "finding_hint": "無近期軟體／驅動變更吻合；懷疑 OS 核心檔案損毀或硬體不穩定。"
+            }
+          }
+        },
+        "OS-002-S3": {
+          "title": "進入安全模式／舊版核心隔離並還原可疑變更",
+          "objective": "以最少驅動（或前一個穩定核心）開機，並還原可疑的驅動或更新以驗證是否恢復穩定。",
+          "instructions": [
+            "進行系統變更或還原前，務必確認重要使用者資料已完成備份。",
+            "進入安全模式（Windows／macOS）或於 GRUB 選單選擇舊版核心（Linux）。",
+            "拔除所有非必要外接周邊；若安全模式下不再當機，再還原可疑的驅動或更新。"
+          ],
+          "os_variants": {
+            "windows": {
+              "instructions": [
+                "按住 `Shift` 點擊「重新啟動 > 疑難排解 > 進階選項 > 啟動設定 > 重新啟動」，按下 `4` 進入安全模式。",
+                "在安全模式中開啟裝置管理員（`devmgmt.msc`）還原可疑驅動，或移除可疑更新。"
+              ],
+              "gui_path": "Shift + 重新啟動 > 疑難排解 > 進階選項 > 啟動設定 > 安全模式",
+              "expected_output_hint": "在安全模式下能順利開機且穩定運作、未出現 BSOD"
+            },
+            "linux": {
+              "instructions": [
+                "重新開機進入 GRUB 選單（按住 `Shift` 或連按 `Esc`），選擇 `Advanced options` 並以舊版核心開機。",
+                "搭配 `apt` 或 `dnf` 歷史紀錄檢視近期套件變更。"
+              ],
+              "gui_path": "GRUB 開機選單 > Advanced options > 前一版 Linux 核心",
+              "expected_output_hint": "改用舊版核心後系統穩定運行，不再發生 Kernel Panic"
+            },
+            "macos": {
+              "instructions": [
+                "Apple Silicon：關機後長按電源鍵直到出現「正在載入啟動選項」，選擇啟動磁碟，按住 `Shift` 點選「以安全模式繼續」。",
+                "Intel Mac：關機後開機並立即按住 `Shift` 直到出現登入畫面。"
+              ],
+              "gui_path": "Apple Silicon：長按電源鍵 > 選項 > Shift + 以安全模式繼續",
+              "expected_output_hint": "登入畫面右上角顯示「安全啟動（Safe Boot）」，停用第三方啟動項目與擴充"
+            }
+          },
+          "expected_results": "在安全模式／舊版核心下不再當機，且還原可疑驅動／更新後系統保持穩定。",
+          "safety_requirements": [
+            "還原 OS 更新、核心套件或驅動前，請先備份重要檔案。",
+            "除非經 L2 支援明確核准，否則隔離測試期間請勿更新 BIOS／UEFI 韌體。"
+          ],
+          "learning_content": {
+            "why_this_step": "安全模式僅載入最基本系統驅動並停用第三方背景代理，能做出乾淨的二分法判斷：如果在安全模式下不再當機，問題極可能來自第三方驅動或軟體衝突。",
+            "technical_principle": "核心隔離會把非關鍵的 Ring-0 擴充（macOS `kext`、Windows 第三方 `.sys`、Linux 新版核心模組）暫時排除於開機路徑之外。",
+            "limitations": "部分硬體缺陷（特別是高負載下的 GPU 異常或間歇性 RAM 錯誤）在低負載的安全模式下可能不會立刻重現。"
+          },
+          "outcomes": {
+            "stable_after_rollback": {
+              "label": "安全模式下穩定，且還原可疑驅動／更新後不再當機",
+              "rules_out": [
+                "嚴重核心作業系統損毀",
+                "立即性主機板／PSU 故障"
+              ],
+              "finding_hint": "證據支持的可疑驅動／更新或第三方擴充引發當機；還原後已恢復穩定。"
+            },
+            "crashes_persist_in_safe_mode": {
+              "label": "即使在安全模式／舊版核心或拔除非必要周邊後仍持續當機",
+              "rules_out": [
+                "單純的第三方開機程式或使用者層級軟體衝突"
+              ],
+              "finding_hint": "在最少驅動（安全模式／舊版核心）下仍持續當機；懷疑核心 OS 損毀或硬體故障。"
+            }
+          }
+        },
+        "OS-002-S4": {
+          "title": "驗證 OS 系統檔案、記憶體與儲存裝置健康度",
+          "objective": "在升級至硬體送修或系統重灌前，先排除受保護系統檔損毀、RAM 故障或 SSD/HDD 劣化。",
+          "instructions": [
+            "執行任何修復工具前，請再次確認重要資料已經備份完成。",
+            "執行對應平台的系統完整性或儲存健康檢查指令。",
+            "若停止碼與記憶體錯誤相關，請安排內建記憶體／硬體診斷（Windows 記憶體診斷／Memtest86+／Apple 診斷）。"
+          ],
+          "os_variants": {
+            "windows": {
+              "instructions": [
+                "以系統管理員身分開啟命令提示字元，執行 `sfc /scannow` 驗證並修復受保護的系統檔案。",
+                "若要檢測記憶體，請另行執行 `mdsched.exe`（需重新開機）。"
+              ],
+              "gui_path": "開始功能表 > Windows 記憶體診斷（mdsched.exe）",
+              "expected_output_hint": "顯示「找不到任何完整性違規」或「已成功修復損毀的檔案」"
+            },
+            "linux": {
+              "instructions": [
+                "開啟終端機檢視區塊裝置與 SMART 健康狀態（若使用 NVMe 請將 `/dev/sda` 換成 `/dev/nvme0n1`）。"
+              ],
+              "gui_path": "Disks（gnome-disks）> 磁碟選單 > SMART Data & Self-Tests",
+              "expected_output_hint": "SMART overall-health self-assessment test result: PASSED"
+            },
+            "macos": {
+              "instructions": [
+                "開啟終端機先唯讀驗證啟動磁區檔案系統，或於開機時進入 Apple 診斷檢測硬體。"
+              ],
+              "gui_path": "磁碟工具程式 > 修理工具（First Aid），或開機進入 Apple 診斷",
+              "expected_output_hint": "顯示「The volume / appears to be OK」"
+            }
+          },
+          "expected_results": "系統檔案通過完整性檢查（或修復完成），且記憶體與儲存健康狀態無錯誤。",
+          "safety_requirements": [
+            "執行任何檔案修復指令（`sfc /scannow`、First Aid 或 `fsck`）前，務必確認重要檔案已完成備份。",
+            "未經使用者與 L2 備份確認，請勿格式化磁碟、重設系統或執行具風險的 BIOS／韌體更新。"
+          ],
+          "learning_content": {
+            "why_this_step": "在安全模式下仍持續當機（或出現無傾印的 Event ID 41），經常與系統核心檔案損毀、RAM 瑕疵或 SSD/HDD 壞軌有關。",
+            "technical_principle": "SFC 會比對受保護的 Windows 系統檔與元件存放區；SMART 監控硬碟韌體錯誤計數（重配置磁區、待處理磁區等）；`diskutil verifyVolume` 會檢查 APFS 中繼資料一致性。",
+            "limitations": "單次 SMART 或 SFC 通過不保證零間歇性硬體故障（例如 PSU 紋波異常、供電模組過熱或高溫下的邊緣記憶體異常）。"
+          },
+          "outcomes": {
+            "integrity_repaired_stable": {
+              "label": "偵測到並成功修復損毀的系統檔案，目前系統看起來穩定",
+              "rules_out": [
+                "立即性且無法復原的儲存裝置故障"
+              ],
+              "finding_hint": "偵測並修復了損毀的 OS 系統檔案；建議持續觀察未來數天的穩定性。"
+            },
+            "hardware_or_persistent_crash": {
+              "label": "報告記憶體／磁碟錯誤、SFC 修復失敗，或檢查正常後仍持續當機",
+              "rules_out": [
+                "單純可修復的 OS 系統檔案損毀"
+              ],
+              "finding_hint": "證據支持的持續性當機或儲存／記憶體故障，需交由 L2 進行硬體檢測或受控重灌。"
             }
           }
         }

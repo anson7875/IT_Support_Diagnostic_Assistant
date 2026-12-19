@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <h1>📘 {{ t.learn_title }}</h1>
+  <p class="muted">{{ t.learn_subtitle }}</p>
+
+  <div class="cat-tabs" role="tablist">
+    <a class="cat-tab {% if not active_category %}active{% endif %}" href="{{ url_for('main.learning_hub', q=search_query or None) }}">{{ t.learn_all_categories }}</a>
+    <a class="cat-tab {% if active_category == 'network' %}active{% endif %}" href="{{ url_for('main.learning_hub', category='network', q=search_query or None) }}">{{ t.cat_network }}</a>
+    <a class="cat-tab {% if active_category == 'os' %}active{% endif %}" href="{{ url_for('main.learning_hub', category='os', q=search_query or None) }}">{{ t.cat_os }}</a>
+    <a class="cat-tab {% if active_category == 'hardware' %}active{% endif %}" href="{{ url_for('main.learning_hub', category='hardware', q=search_query or None) }}">{{ t.cat_hardware }}</a>
+  </div>
+
+  <form method="get" action="{{ url_for('main.learning_hub') }}" class="learn-search-bar">
+    {% if active_category %}
+      <input type="hidden" name="category" value="{{ active_category }}">
+    {% endif %}
+    <input type="text" name="q" value="{{ search_query }}" placeholder="{{ t.learn_search_placeholder }}">
+    <button type="submit" class="btn btn-sm btn-primary">{{ t.btn_filter }}</button>
+    {% if search_query or active_category %}
+      <a class="btn btn-sm btn-outline" href="{{ url_for('main.learning_hub') }}">{{ t.btn_reset_filter }}</a>
+    {% endif %}
+  </form>
+
+  <p class="muted small"><strong>{{ entries | length }}</strong> {{ t.learn_count_label }}</p>
+</section>
+
+{% if entries %}
+<div class="learn-list">
+  {% for entry in entries %}
+  <article class="card learn-card">
+    <div class="learn-card-head">
+      <div class="session-meta">
+        <span class="badge badge-id">{{ entry.workflow_id }}</span>
+        <span class="badge badge-os">{{ entry.step_id }}</span>
+        <span class="badge badge-risk risk-{{ entry.command_risk_level }}">
+          {{ t['risk_' + entry.command_risk_level] }}
+        </span>
+      </div>
+      <span class="muted small">{{ entry.workflow_name }}</span>
+    </div>
+
+    <h2>{{ entry.title }}</h2>
+    <p class="muted small">{{ entry.objective }}</p>
+
+    {% if entry.os_variants %}
+    <div class="os-compare-grid">
+      {% for os_key in ['windows', 'linux', 'macos'] %}
+        {% if os_key in entry.os_variants %}
+        {% set v = entry.os_variants[os_key] %}
+        <div class="os-compare-col">
+          <div class="os-col-title">{{ os_key | upper }}</div>
+          {% if v.command %}
+            <div class="code-row">
+              <pre class="code-box small-code"><code>{{ v.command }}</code></pre>
+              <button type="button" class="btn btn-xs btn-outline copy-btn" data-copy-text="{{ v.command }}" data-copied-label="{{ t.copied }}">{{ t.btn_copy }}</button>
+            </div>
+          {% endif %}
+          {% if v.gui_path %}
+            <p class="small gui-note"><strong>GUI:</strong> {{ v.gui_path }}</p>
+          {% endif %}
+        </div>
+        {% endif %}
+      {% endfor %}
+    </div>
+    {% else %}
+      <p class="info-box small">{{ t.learn_os_agnostic }}</p>
+    {% endif %}
+
+    <details class="learn-details">
+      <summary>{{ t.learn_details_toggle }}</summary>
+      <div class="learn-details-body">
+        <p><strong>{{ t.learning_why }}</strong> {{ entry.learning_content.why_this_step }}</p>
+        <p><strong>{{ t.learning_principle }}</strong> {{ entry.learning_content.technical_principle }}</p>
+        <p><strong>{{ t.learning_limitations }}</strong> {{ entry.learning_content.limitations }}</p>
+        {% if entry.references %}
+        <p><strong>{{ t.learning_references }}</strong></p>
+        <ul class="small-list">
+          {% for ref in entry.references %}
+            <li><a href="{{ ref.url }}" target="_blank" rel="noopener noreferrer">{{ ref.title }}</a> ({{ ref.publisher }})</li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </div>
+    </details>
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+<section class="card">
+  <p class="muted">{{ t.learn_empty }}</p>
+</section>
+{% endif %}
+{% endblock %}

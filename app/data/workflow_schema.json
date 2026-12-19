@@ -214,7 +214,7 @@
         },
         "parser_key": {
           "type": ["string", "null"],
-          "enum": ["ip_config", "ping", null]
+          "enum": ["ip_config", "ping", "dns_lookup", null]
         },
         "expected_results": { "type": "string", "minLength": 1 },
         "safety_requirements": {

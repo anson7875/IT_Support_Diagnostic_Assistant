@@ -581,7 +581,7 @@
           },
           "test_type": "command_execution",
           "command_risk_level": "read_only",
-          "parser_key": null,
+          "parser_key": "dns_lookup",
           "expected_results": "The DNS server resolves `example.com` to one or more valid IP addresses without timeout.",
           "safety_requirements": [
             "Read-only diagnostic command."
@@ -668,6 +668,449 @@
           "publisher": "Microsoft Learn",
           "url": "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/ipconfig",
           "description": "Official Microsoft documentation for inspecting and renewing IPv4/DHCP settings on Windows."
+        }
+      ]
+    },
+    {
+      "workflow_id": "NET-002",
+      "workflow_name": "DNS Resolution Failure & Specific Website Unreachable (Cross-OS)",
+      "category": "network",
+      "supported_os": ["windows", "linux", "macos"],
+      "description": "Cross-OS workflow for diagnosing domain name resolution errors (NXDOMAIN, SERVFAIL, timeout), stale DNS caches, alternate resolver comparisons, and local hosts/proxy overrides.",
+      "version": "1.0",
+      "initial_step_id": "NET-002-S1",
+      "safety_red_flags": [
+        {
+          "flag_id": "NET-DNS-RF-01",
+          "label": "Unexpected redirect to unknown IP/login page or repeated TLS certificate warnings on banking/corporate sites",
+          "warning_message": "SECURITY ALERT: Suspected DNS hijacking, rogue resolver, or man-in-the-middle (MITM) interception. Do not enter passwords or bypass certificate warnings.",
+          "escalation_instruction": "Disconnect from the untrusted network immediately and escalate to IT Security / L2 Network Support."
+        }
+      ],
+      "steps": [
+        {
+          "step_id": "NET-002-S1",
+          "title": "Query Affected Domain Using Default DNS Resolver",
+          "objective": "Determine whether the operating system's currently configured DNS server can resolve the target domain name to an IP address.",
+          "instructions": [
+            "Open Terminal or Command Prompt.",
+            "Run the DNS query command for your OS against the affected domain (replace `example.com` if needed).",
+            "Paste the output below or observe whether a valid IP or DNS error (NXDOMAIN / SERVFAIL / timeout) is returned."
+          ],
+          "os_variants": {
+            "windows": {
+              "instructions": [
+                "Open Command Prompt or PowerShell.",
+                "Run `nslookup example.com` (replace `example.com` with the failing domain)."
+              ],
+              "command": "nslookup example.com",
+              "gui_path": "Settings > Network & internet > [Active Connection] > DNS server assignment",
+              "expected_output_hint": "Returns Server IP and resolved Address(es) under Non-authoritative answer"
+            },
+            "linux": {
+              "instructions": [
+                "Open Terminal.",
+                "Run `dig example.com` (or `nslookup example.com` if `dig` is unavailable)."
+              ],
+              "command": "dig example.com",
+              "gui_path": "Settings > Network > [Active Connection] > IPv4 > DNS",
+              "expected_output_hint": "HEADER shows `status: NOERROR` and `ANSWER SECTION` lists an A/AAAA record"
+            },
+            "macos": {
+              "instructions": [
+                "Open Terminal.",
+                "Run `nslookup example.com` (replace with the failing domain)."
+              ],
+              "command": "nslookup example.com",
+              "gui_path": "System Settings > Network > [Active Connection] > Details > DNS",
+              "expected_output_hint": "Returns Server IP and resolved Address(es)"
+            }
+          },
+          "test_type": "command_execution",
+          "command_risk_level": "read_only",
+          "parser_key": "dns_lookup",
+          "expected_results": "The default DNS server returns one or more valid IPv4/IPv6 addresses with NOERROR status.",
+          "safety_requirements": [
+            "Read-only DNS lookup command; does not alter network settings."
+          ],
+          "learning_content": {
+            "why_this_step": "Directly querying DNS separates name-resolution failures from HTTP/browser/proxy issues before making any system changes.",
+            "technical_principle": "DNS translates human-readable hostnames (e.g., example.com) into IP addresses over UDP/TCP port 53. Error codes distinguish causes: NXDOMAIN = domain does not exist / wrong internal zone, SERVFAIL = upstream resolver failure, Timeout = port 53 blocked or resolver unreachable.",
+            "limitations": "An `nslookup`/`dig` reply confirms DNS resolution succeeded, but does not verify TCP port 443 reachability, TLS certificates, or local browser proxy settings."
+          },
+          "outcomes": [
+            {
+              "outcome_id": "dns_resolved_ok",
+              "label": "Default DNS resolves the domain to a valid IP address",
+              "result_code": "normal",
+              "rules_out": [
+                "Default DNS server outage for this domain",
+                "Missing A/AAAA DNS record on default resolver"
+              ],
+              "finding_hint": null,
+              "transition": {
+                "action": "next_step",
+                "next_step_id": "NET-002-S4",
+                "summary": "Default DNS resolution succeeded. Check local hosts file overrides, VPN, and proxy settings."
+              }
+            },
+            {
+              "outcome_id": "dns_query_failed",
+              "label": "Query returns NXDOMAIN, SERVFAIL, REFUSED, or times out",
+              "result_code": "abnormal",
+              "rules_out": [],
+              "finding_hint": "Default DNS resolver failed to resolve the target domain.",
+              "transition": {
+                "action": "next_step",
+                "next_step_id": "NET-002-S2",
+                "summary": "Default DNS lookup failed. Compare against a known public DNS resolver."
+              }
+            }
+          ],
+          "result_transitions": {
+            "inconclusive": {
+              "action": "request_more_information",
+              "next_step_id": null,
+              "summary": "Paste the full nslookup or dig output so the error code and resolver IP can be verified."
+            },
+            "not_performed": {
+              "action": "pause",
+              "next_step_id": null,
+              "summary": "Workflow paused pending default DNS lookup."
+            },
+            "unable_to_perform": {
+              "action": "escalate",
+              "next_step_id": null,
+              "summary": "Unable to run DNS lookup tool; escalate to L2 Support."
+            }
+          },
+          "reference_ids": ["REF-NET-RFC1035", "REF-NET-MS-NSLOOKUP"],
+          "max_visits": 2
+        },
+        {
+          "step_id": "NET-002-S2",
+          "title": "Compare Against Alternate Public DNS Resolver (1.1.1.1)",
+          "objective": "Isolate whether the DNS failure is caused by the configured local/ISP DNS server or a broader domain/port-53 outage.",
+          "instructions": [
+            "Query the exact same domain explicitly specifying `1.1.1.1` (Cloudflare Public DNS) or `8.8.8.8` (Google Public DNS).",
+            "Do NOT change your system DNS settings yet — this is a one-off read-only comparison query."
+          ],
+          "os_variants": {
+            "windows": {
+              "instructions": [
+                "In Command Prompt or PowerShell, run `nslookup example.com 1.1.1.1`."
+              ],
+              "command": "nslookup example.com 1.1.1.1",
+              "gui_path": null,
+              "expected_output_hint": "Server shows 1.1.1.1 and returns resolved Address(es)"
+            },
+            "linux": {
+              "instructions": [
+                "In Terminal, run `dig @1.1.1.1 example.com`."
+              ],
+              "command": "dig @1.1.1.1 example.com",
+              "gui_path": null,
+              "expected_output_hint": "SERVER shows 1.1.1.1#53 and ANSWER SECTION contains the resolved IP"
+            },
+            "macos": {
+              "instructions": [
+                "In Terminal, run `nslookup example.com 1.1.1.1`."
+              ],
+              "command": "nslookup example.com 1.1.1.1",
+              "gui_path": null,
+              "expected_output_hint": "Server shows 1.1.1.1 and returns resolved Address(es)"
+            }
+          },
+          "test_type": "command_execution",
+          "command_risk_level": "read_only",
+          "parser_key": "dns_lookup",
+          "expected_results": "Public resolver `1.1.1.1` returns a valid IP address for the domain.",
+          "safety_requirements": [
+            "Note: Internal corporate intranet hostnames (e.g., `*.corp.local`) will NOT resolve on public DNS like `1.1.1.1`. Only test public internet domains this way."
+          ],
+          "learning_content": {
+            "why_this_step": "Comparing default DNS vs. a public resolver immediately pinpoints whether the fault lives in the local/ISP DNS server (or stale cache) versus the domain itself or a firewall blocking UDP/53.",
+            "technical_principle": "Passing an explicit server argument bypasses OS resolver configuration for a single query, leaving corporate VPN/Active Directory DNS intact.",
+            "limitations": "Some corporate networks block outbound UDP/TCP port 53 to external resolvers, forcing all queries through internal DNS."
+          },
+          "outcomes": [
+            {
+              "outcome_id": "public_dns_succeeded",
+              "label": "1.1.1.1 resolves the domain successfully while default DNS failed",
+              "result_code": "normal",
+              "rules_out": [
+                "Target domain authoritatively offline / deleted",
+                "Outbound firewall blocking all UDP port 53 traffic"
+              ],
+              "finding_hint": "Evidence-supported local/ISP DNS resolver issue or stale DNS cache (public resolver 1.1.1.1 succeeds).",
+              "transition": {
+                "action": "next_step",
+                "next_step_id": "NET-002-S3",
+                "summary": "Public DNS works. Flush the local DNS cache and inspect configured resolvers."
+              }
+            },
+            {
+              "outcome_id": "public_dns_also_failed",
+              "label": "1.1.1.1 also fails (NXDOMAIN, SERVFAIL, or timeout)",
+              "result_code": "abnormal",
+              "rules_out": [
+                "Single local DNS resolver misconfiguration only"
+              ],
+              "finding_hint": "Evidence-supported upstream DNS failure, outbound port 53 restriction, or authoritative domain error.",
+              "transition": {
+                "action": "escalate",
+                "next_step_id": null,
+                "summary": "Escalate to L2 Network / Domain Administrator to verify authoritative DNS records or outbound port 53 firewall rules."
+              }
+            }
+          ],
+          "result_transitions": {
+            "inconclusive": {
+              "action": "request_more_information",
+              "next_step_id": null,
+              "summary": "Verify whether the domain is internal-only or paste the 1.1.1.1 lookup output."
+            },
+            "not_performed": {
+              "action": "pause",
+              "next_step_id": null,
+              "summary": "Workflow paused pending alternate DNS resolver comparison."
+            },
+            "unable_to_perform": {
+              "action": "escalate",
+              "next_step_id": null,
+              "summary": "Unable to query public DNS; escalate to L2 Support."
+            }
+          },
+          "reference_ids": ["REF-NET-RFC1035", "REF-NET-CF-DNS"],
+          "max_visits": 2
+        },
+        {
+          "step_id": "NET-002-S3",
+          "title": "Flush Local DNS Cache & Inspect Configured DNS Servers",
+          "objective": "Clear potentially poisoned or stale local DNS cache entries and review which DNS servers are assigned to the active interface.",
+          "instructions": [
+            "Run the DNS cache flush and inspection command for your operating system.",
+            "Re-test opening the affected website or running `nslookup` again."
+          ],
+          "os_variants": {
+            "windows": {
+              "instructions": [
+                "Open Command Prompt (as Administrator if required).",
+                "Run `ipconfig /flushdns && ipconfig /all` and inspect the listed DNS Servers."
+              ],
+              "command": "ipconfig /flushdns && ipconfig /all",
+              "gui_path": "Settings > Network & internet > [Active Connection] > DNS server assignment",
+              "expected_output_hint": "Successfully flushed the DNS Resolver Cache"
+            },
+            "linux": {
+              "instructions": [
+                "Open Terminal.",
+                "Run `sudo resolvectl flush-caches && resolvectl status` (for systemd-resolved distributions)."
+              ],
+              "command": "sudo resolvectl flush-caches && resolvectl status",
+              "gui_path": "Settings > Network > [Active Connection] > IPv4 > DNS",
+              "expected_output_hint": "Cache flushed without error; check Global/Link DNS Servers"
+            },
+            "macos": {
+              "instructions": [
+                "Open Terminal.",
+                "Run `sudo dscacheutil -flushcache && sudo killall -HUP mDNSResponder && scutil --dns`."
+              ],
+              "command": "sudo dscacheutil -flushcache && sudo killall -HUP mDNSResponder && scutil --dns",
+              "gui_path": "System Settings > Network > [Active Connection] > Details > DNS",
+              "expected_output_hint": "No errors returned; `scutil --dns` displays active nameserver[0]"
+            }
+          },
+          "test_type": "command_execution",
+          "command_risk_level": "system_change",
+          "parser_key": null,
+          "expected_results": "Local DNS cache is flushed cleanly and the domain resolves through the configured DNS server.",
+          "safety_requirements": [
+            "Flushing the DNS cache modifies volatile cache state (low risk) and requires sudo/Admin privileges on Linux/macOS.",
+            "On domain-joined corporate machines, do not manually overwrite AD/internal DNS servers without L2 approval."
+          ],
+          "learning_content": {
+            "why_this_step": "Operating systems cache DNS answers (including negative NXDOMAIN responses) for a Time-To-Live (TTL) period. Clearing the cache forces a fresh lookup after server migrations or transient DNS hiccups.",
+            "technical_principle": "Negative caching (RFC 2308) stores failed lookups temporarily. `mDNSResponder` (macOS), `systemd-resolved` (Linux), and the Windows DNS Client service manage these caches.",
+            "limitations": "Flushing the local OS cache does not clear upstream router, ISP, or corporate DNS server caches."
+          },
+          "outcomes": [
+            {
+              "outcome_id": "dns_resolved_after_flush",
+              "label": "Domain now resolves and website loads normally after flushing DNS cache",
+              "result_code": "normal",
+              "rules_out": [
+                "Persistent upstream DNS server outage"
+              ],
+              "finding_hint": "Stale or negative local DNS cache entry caused resolution failure; resolved after cache flush.",
+              "transition": {
+                "action": "complete",
+                "next_step_id": null,
+                "summary": "DNS resolution restored after flushing the local OS cache."
+              }
+            },
+            {
+              "outcome_id": "dns_still_failing",
+              "label": "Domain still fails to resolve via default DNS even after flushing cache",
+              "result_code": "abnormal",
+              "rules_out": [
+                "Stale local OS DNS cache"
+              ],
+              "finding_hint": "Evidence-supported fault in configured local/ISP DNS server (cache flush did not resolve the issue).",
+              "transition": {
+                "action": "escalate",
+                "next_step_id": null,
+                "summary": "Escalate to L2 Network Team with the listed DNS server IP and 1.1.1.1 comparison evidence."
+              }
+            }
+          ],
+          "result_transitions": {
+            "inconclusive": {
+              "action": "request_more_information",
+              "next_step_id": null,
+              "summary": "Confirm whether the cache flush succeeded and list the configured DNS server IP."
+            },
+            "not_performed": {
+              "action": "pause",
+              "next_step_id": null,
+              "summary": "Workflow paused pending DNS cache flush."
+            },
+            "unable_to_perform": {
+              "action": "escalate",
+              "next_step_id": null,
+              "summary": "Insufficient privileges to flush DNS cache; escalate to L2 Support."
+            }
+          },
+          "reference_ids": ["REF-NET-MS-IPCONFIG", "REF-NET-CF-DNS"],
+          "max_visits": 2
+        },
+        {
+          "step_id": "NET-002-S4",
+          "title": "Check Local Hosts File, VPN, and Proxy Overrides",
+          "objective": "Rule out hardcoded hosts-file mappings, stale VPN split-DNS rules, or browser/OS proxy settings overriding normal DNS/routing.",
+          "instructions": [
+            "Inspect the local `hosts` file for any hardcoded entries referencing the affected domain.",
+            "Check whether a corporate VPN client or system HTTP/HTTPS proxy is currently active.",
+            "Confirm whether the domain works in a private/incognito browser window with extensions disabled."
+          ],
+          "os_variants": {
+            "windows": {
+              "instructions": [
+                "Open Command Prompt and run the read-only command below to view the hosts file.",
+                "Also check Settings > Network & internet > Proxy."
+              ],
+              "command": "type %SystemRoot%\\System32\\drivers\\etc\\hosts",
+              "gui_path": "Settings > Network & internet > Proxy",
+              "expected_output_hint": "Only commented `#` sample lines (no unexpected domain overrides)"
+            },
+            "linux": {
+              "instructions": [
+                "Open Terminal and inspect `/etc/hosts` plus any active proxy environment variables."
+              ],
+              "command": "cat /etc/hosts && env | grep -i proxy",
+              "gui_path": "Settings > Network > Network Proxy",
+              "expected_output_hint": "Only localhost entries (`127.0.0.1`, `::1`) and no stale proxy URLs"
+            },
+            "macos": {
+              "instructions": [
+                "Open Terminal and inspect `/etc/hosts` along with macOS proxy configuration."
+              ],
+              "command": "cat /etc/hosts && scutil --proxy",
+              "gui_path": "System Settings > Network > [Active Connection] > Details > Proxies",
+              "expected_output_hint": "Only localhost entries in `/etc/hosts`; HTTPEnable/HTTPSEnable = 0 unless corporate proxy is required"
+            }
+          },
+          "test_type": "command_execution",
+          "command_risk_level": "read_only",
+          "parser_key": null,
+          "expected_results": "No unexpected entries exist in the hosts file, and no misconfigured VPN or proxy interferes with the domain.",
+          "safety_requirements": [
+            "Read-only inspection step. Do not edit or delete entries in the system hosts file without backing it up and verifying with L2."
+          ],
+          "learning_content": {
+            "why_this_step": "Because `nslookup`/`dig` returned a valid IP, the OS resolver is healthy. Local hosts overrides, browser DNS-over-HTTPS (DoH), VPN clients, and proxies can bypass standard CLI DNS checks.",
+            "technical_principle": "Operating systems typically consult the local `hosts` file before querying DNS (order controlled by NSSwitch on Linux or system resolver priority). Browsers with Secure DNS (DoH) or proxies also route differently than `nslookup`.",
+            "limitations": "Checking `/etc/hosts` and OS proxies does not reveal server-side outages, IP blocks, or expired TLS certificates on the target website."
+          },
+          "outcomes": [
+            {
+              "outcome_id": "override_fixed_resolved",
+              "label": "Found stale hosts entry, VPN, or proxy override; issue resolved after correcting/disconnecting",
+              "result_code": "abnormal",
+              "rules_out": [],
+              "finding_hint": "Local hosts file override, VPN split-tunnel, or proxy configuration interfered with the target website.",
+              "transition": {
+                "action": "complete",
+                "next_step_id": null,
+                "summary": "Website connectivity restored after removing the local override/proxy conflict."
+              }
+            },
+            {
+              "outcome_id": "hosts_and_proxy_clean",
+              "label": "Hosts file and proxy settings are clean, yet the specific website still fails to load",
+              "result_code": "normal",
+              "rules_out": [
+                "Default DNS resolution failure",
+                "Local hosts file override",
+                "Misconfigured system HTTP/HTTPS proxy"
+              ],
+              "finding_hint": "DNS and local override checks passed; suspect remote site outage, firewall/TLS block, or application-layer issue.",
+              "transition": {
+                "action": "escalate",
+                "next_step_id": null,
+                "summary": "Escalate to L2 Support with DNS evidence to test HTTP/HTTPS (port 443), TLS certificate, or web-filter logs."
+              }
+            }
+          ],
+          "result_transitions": {
+            "inconclusive": {
+              "action": "request_more_information",
+              "next_step_id": null,
+              "summary": "Confirm whether the domain works from a different device or network (e.g., mobile hotspot)."
+            },
+            "not_performed": {
+              "action": "pause",
+              "next_step_id": null,
+              "summary": "Workflow paused pending hosts file and proxy inspection."
+            },
+            "unable_to_perform": {
+              "action": "escalate",
+              "next_step_id": null,
+              "summary": "Unable to inspect hosts/proxy configuration; escalate to L2 Support."
+            }
+          },
+          "reference_ids": ["REF-NET-RFC1035", "REF-NET-CF-DNS"],
+          "max_visits": 2
+        }
+      ],
+      "references": [
+        {
+          "reference_id": "REF-NET-RFC1035",
+          "title": "RFC 1035: Domain Names - Implementation and Specification",
+          "publisher": "IETF",
+          "url": "https://datatracker.ietf.org/doc/html/rfc1035",
+          "description": "Core specification describing DNS queries, resource records (A/AAAA), and response codes (NOERROR, NXDOMAIN, SERVFAIL)."
+        },
+        {
+          "reference_id": "REF-NET-MS-NSLOOKUP",
+          "title": "nslookup Command Reference",
+          "publisher": "Microsoft Learn",
+          "url": "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/nslookup",
+          "description": "Official Microsoft documentation for querying DNS servers and interpreting resolution failures."
+        },
+        {
+          "reference_id": "REF-NET-MS-IPCONFIG",
+          "title": "ipconfig Command Reference",
+          "publisher": "Microsoft Learn",
+          "url": "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/ipconfig",
+          "description": "Official Microsoft documentation for `/flushdns` and inspecting active DNS servers."
+        },
+        {
+          "reference_id": "REF-NET-CF-DNS",
+          "title": "What is DNS? Troubleshooting DNS Errors",
+          "publisher": "Cloudflare Learning Center",
+          "url": "https://www.cloudflare.com/learning/dns/what-is-dns/",
+          "description": "Practical guide explaining DNS resolution flow, caching, TTL, and public resolver testing."
         }
       ]
     }
